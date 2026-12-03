@@ -9,6 +9,8 @@ html,body{height:100%;margin:0;background:#3c6b5a;overflow:hidden;font-family:sy
 canvas{display:block;width:100%;height:100%;object-fit:contain}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);padding:9px 16px;border-radius:20px;background:var(--card);font-size:13px;display:none;z-index:6}
 #toast a{color:#fff}
+#out{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);z-index:8}
+#out video{width:100%;max-height:45vh;border-radius:12px;background:#000}
 #vg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.35))}
 #ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;transition:opacity .5s}
 #ui.hide{opacity:0;pointer-events:none}
@@ -40,8 +42,12 @@ select option{color:#111}
 <button class="btn main" id="resume" style="display:none">Resume</button>
 <div id="st">or drag a file anywhere. Tap the screen to pause.</div>
 </div></div>
+<div id="out"><div class="card" style="width:min(92vw,420px)"><h1>Render ready</h1>
+<video id="rv" controls playsinline></video><p id="onote" style="margin:12px 0 0"></p>
+<button class="btn main" id="dl">Download MP4</button><button class="btn" id="sh">Share / save to Photos</button>
+<button class="btn" id="dlw">Download audio (WAV)</button><button class="btn" id="cl">Close</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js"></script>
 <script>
 const $=id=>document.getElementById(id),TH=THREE;
 const R=.42,G=18,ZM=2.2,PADH=[.55,.18,.1,.14];let D=18,lastB,lastN,segs=[],sg=0,rendering=false,pendingRender=false;
@@ -294,37 +300,64 @@ $('resume').onclick=()=>{$('ui').classList.add('hide');if(!paused)AC.resume()};
 $('inst').onchange=()=>{if(lastN){$('ui').classList.add('hide');play(lastB,lastN)}};
 
 /* ---------- render mode: deterministic 60 fps frames -> H.264/AAC MP4 ---------- */
+const loadScript=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
+async function ensureMuxer(){if(window.Mp4Muxer)return true;
+ for(const u of['https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js','https://unpkg.com/mp4-muxer@5.2.1/build/mp4-muxer.js']){try{await loadScript(u);if(window.Mp4Muxer)return true}catch(e){}}
+ return false}
+function wavBlob(L,Rr,sr){const n=L.length,b=new DataView(new ArrayBuffer(44+n*4)),w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');b.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,2,true);b.setUint32(24,sr,true);b.setUint32(28,sr*4,true);b.setUint16(32,4,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*4,true);
+ for(let i=0;i<n;i++){b.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);b.setInt16(46+i*4,Math.max(-1,Math.min(1,Rr[i]))*32767,true)}
+ return new Blob([b],{type:'audio/wav'})}
+function showOut(blob,name,wav){
+ const u=URL.createObjectURL(blob),save=(bl,nm)=>{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=nm;document.body.appendChild(a);a.click();a.remove()};
+ $('rv').src=u;$('out').style.display='flex';
+ $('onote').textContent=wav?'This browser cannot encode AAC audio, so the video is silent. Download the WAV and add it in any editor, or render in Chrome or Edge.':'';
+ $('dl').onclick=()=>save(blob,name);
+ $('sh').onclick=async()=>{const f=new File([blob],name,{type:'video/mp4'});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:name});else save(blob,name)}catch(e){}};
+ $('dlw').style.display=wav?'block':'none';$('dlw').onclick=()=>save(wav,name.replace('.mp4','.wav'));
+ $('cl').onclick=()=>{$('out').style.display='none';$('rv').removeAttribute('src');URL.revokeObjectURL(u);$('ui').classList.remove('hide')}}
 async function renderVideo(){
- const st=$('st'),tt=$('toast');
- if(!window.VideoEncoder||!window.Mp4Muxer){st.textContent='Needs a recent Chrome, Edge or Safari (WebCodecs) and an internet connection for the muxer.';return}
- const[W,H]=$('res').value.split('x').map(Number),fps=60,sr=lastB.sampleRate,
-  cfg={codec:W*H>2.2e6?'avc1.640034':'avc1.640032',width:W,height:H,bitrate:Math.round(W*H*fps*.3),framerate:fps};
- if(!(await VideoEncoder.isConfigSupported(cfg)).supported){st.textContent='This device cannot encode that resolution. Try 1080p.';return}
+ const st=$('st'),tt=$('toast'),fail=m=>{rendering=false;tt.style.display='none';st.textContent=m;$('ui').classList.remove('hide');resize()};
+ if(!window.VideoEncoder)return fail('This browser has no WebCodecs video encoder. Use a recent Chrome, Edge or Safari 16.4+.');
+ if(!await ensureMuxer())return fail('Could not load the MP4 muxer. Check your connection or ad blocker and try again.');
+ const[W,H]=$('res').value.split('x').map(Number),fps=60,sr=lastB.sampleRate,test=$('test').checked,
+  cfg={codec:W*H>2.2e6?'avc1.640034':'avc1.640032',width:W,height:H,bitrate:Math.round(W*H*fps*.3),framerate:fps},
+  acfg={codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:256000};
+ let vOK=false,aOK=false;
+ try{vOK=(await VideoEncoder.isConfigSupported(cfg)).supported}catch(e){}
+ if(!vOK)return fail('This device cannot encode that resolution. Try 1080x1920 or 1920x1080.');
+ try{aOK=!!(window.AudioEncoder&&window.AudioData&&(await AudioEncoder.isConfigSupported(acfg)).supported)}catch(e){}
  rendering=true;started=false;if(src){src.onended=null;try{src.stop()}catch(e){}}
  $('ui').classList.add('hide');tt.style.display='block';
- renderer.setPixelRatio(1);renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();calcCam();setShadow(4096);
- resetRun();build(lastN);
- const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:{codec:'aac',numberOfChannels:2,sampleRate:sr},fastStart:'in-memory'});
- const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:console.error});ve.configure(cfg);
- const test=$('test').checked,total=test?10*fps:Math.ceil((dur+4.2)*fps);
- for(let f=0;f<total;f++){
-  frame(-1.6+f/fps,1/fps,false);renderer.render(scene,cam);
-  const vf=new VideoFrame(renderer.domElement,{timestamp:Math.round(f*1e6/fps)});ve.encode(vf,{keyFrame:f%120==0});vf.close();
-  while(ve.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
-  if(f%10==0){tt.textContent='Rendering '+Math.round(f/total*100)+'%';await new Promise(r=>setTimeout(r))}
- }
- await ve.flush();tt.textContent='Encoding audio…';
- const n=test?Math.min(lastB.length,Math.floor(8.4*sr)):lastB.length,L=new Float32Array(n),Rr=new Float32Array(n);L.set(lastB.getChannelData(0).subarray(0,n));Rr.set((lastB.numberOfChannels>1?lastB.getChannelData(1):lastB.getChannelData(0)).subarray(0,n));
- if($('clk').checked)for(const e of ev){if(e.hide)continue;const s0=Math.round(e.t*sr),f0=[170,640,1900,900][e.type],am=.05+e.a*.12;for(let i=0;i<sr*.14&&s0+i<n;i++){const v=Math.sin(6.283*f0*i/sr)*am*Math.exp(-i/sr*35);L[s0+i]+=v;Rr[s0+i]+=v}}
- const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:console.error});ae.configure({codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:256000});
- for(let o=0;o<n;o+=4096){const m=Math.min(4096,n-o),d=new Float32Array(m*2);d.set(L.subarray(o,o+m));d.set(Rr.subarray(o,o+m),m);
-  const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:m,numberOfChannels:2,timestamp:Math.round((1.6+o/sr)*1e6),data:d});ae.encode(ad);ad.close();
-  if(o%(4096*40)==0)await new Promise(r=>setTimeout(r))}
- await ae.flush();muxer.finalize();
- const url=URL.createObjectURL(new Blob([muxer.target.buffer],{type:'video/mp4'}));
- tt.innerHTML='Done. <a href="'+url+'" download="'+(test?'marble-asmr-test':'marble-asmr')+'.mp4">Download MP4</a>';
- const a=document.createElement('a');a.href=url;a.download=test?'marble-asmr-test.mp4':'marble-asmr.mp4';a.click();
- rendering=false;resize();$('bar').style.width='0';st.textContent='Render finished. Load the track again to watch live.';$('ui').classList.remove('hide');started=false}
+ try{
+  renderer.setPixelRatio(1);renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();calcCam();setShadow(4096);
+  resetRun();build(lastN);
+  let err=null;const mo={target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},fastStart:'in-memory'};
+  if(aOK)mo.audio={codec:'aac',numberOfChannels:2,sampleRate:sr};
+  const muxer=new Mp4Muxer.Muxer(mo),ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});ve.configure(cfg);
+  const total=test?10*fps:Math.ceil((dur+4.2)*fps);
+  for(let f=0;f<total;f++){
+   if(err)throw err;
+   frame(-1.6+f/fps,1/fps,false);renderer.render(scene,cam);
+   const vf=new VideoFrame(renderer.domElement,{timestamp:Math.round(f*1e6/fps)});ve.encode(vf,{keyFrame:f%120==0});vf.close();
+   while(ve.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
+   if(f%10==0){tt.textContent='Rendering '+Math.round(f/total*100)+'%';await new Promise(r=>setTimeout(r))}
+  }
+  await ve.flush();if(err)throw err;tt.textContent='Preparing audio…';
+  const n=test?Math.min(lastB.length,Math.floor(8.4*sr)):lastB.length,L=new Float32Array(n),Rr=new Float32Array(n);
+  L.set(lastB.getChannelData(0).subarray(0,n));Rr.set((lastB.numberOfChannels>1?lastB.getChannelData(1):lastB.getChannelData(0)).subarray(0,n));
+  if($('clk').checked)for(const e of ev){if(e.hide)continue;const s0=Math.round(e.t*sr),f0=[170,640,1900,900][e.type],am=.05+e.a*.12;for(let i=0;i<sr*.14&&s0+i<n;i++){const v=Math.sin(6.283*f0*i/sr)*am*Math.exp(-i/sr*35);L[s0+i]+=v;Rr[s0+i]+=v}}
+  if(aOK){
+   const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});ae.configure(acfg);
+   for(let o=0;o<n;o+=4096){const m=Math.min(4096,n-o),d=new Float32Array(m*2);d.set(L.subarray(o,o+m));d.set(Rr.subarray(o,o+m),m);
+    const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:m,numberOfChannels:2,timestamp:Math.round((1.6+o/sr)*1e6),data:d});ae.encode(ad);ad.close();
+    if(o%(4096*40)==0)await new Promise(r=>setTimeout(r))}
+   await ae.flush();if(err)throw err}
+  muxer.finalize();
+  rendering=false;resize();tt.style.display='none';$('bar').style.width='0';st.textContent='Render finished.';
+  showOut(new Blob([muxer.target.buffer],{type:'video/mp4'}),test?'marble-asmr-test.mp4':'marble-asmr.mp4',aOK?null:wavBlob(L,Rr,sr));
+ }catch(e){console.error(e);fail('Render failed: '+(e&&e.message||e))}
+}
 $('rend').onclick=()=>{if(lastN)renderVideo();else{pendingRender=true;$('st').textContent='Pick a song (or the demo) and it renders straight away.';$('file').click()}};
 
 let last=performance.now();
