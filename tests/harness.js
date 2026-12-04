@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm');
 const file=process.argv[2]||require('path').join(__dirname,'..','index.html'),XB=+(process.argv[3]||5); // usage: node tests/harness.js [index.html] [xb]. xb is 5.0 for a portrait iPhone 13 and for landscape; see calcCam
-let fails=0;
+const SP=+(process.argv[4]||2);let fails=0; // 3rd arg: xb, 4th: marble speed (SPD)
 const html=fs.readFileSync(file,'utf8');
 const js=html.match(/<script>([\s\S]*)<\/script>/)[1];
 new Function(js); console.log('syntax: ok');
@@ -40,7 +40,7 @@ const check=`(function(){
  return JSON.stringify(out)})()`.trim();
 
 (async()=>{
- vm.runInContext('xb='+XB,ctx);
+ vm.runInContext('xb='+XB+';SPD='+SP,ctx);
  for(const seed of [1,2,3]){
   const buf=demo(seed);ctx.buf=buf;
   const r=await vm.runInContext('(async()=>{const on=await analyze(buf);build(on);return '+check+'})()',ctx);

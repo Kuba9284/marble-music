@@ -20,6 +20,7 @@ Audio only starts after a tap or click, which is a browser rule, not a bug.
 - **Planned, collision-checked physics.** The whole track is planned before playback so every landing happens on the beat. Short gaps become hops across a staircase of pieces, long gaps become rolls down wire rails. The marble only lands on the top of a piece.
 - **Detailed procedural materials.** Brushed metal, wood grain with pores and knots, lathe-turned bronze, woven drum heads, and a half-transparent glass marble with ribbons inside so you can see it spin.
 - **Semi-transparent coloured glass marble.** Tinted glass with a Fresnel rim, a slowly shifting iridescent colour, bright ribbons inside, a dark ring and a coloured light focus on the wall where its shadow would be, and a studio environment for the reflections.
+- **Marble speed setting.** Normal, Fast (2x, default) or Very fast (2.5x). It scales gravity and the drop between hits together, so the marble still lands on every beat but falls up to twice as far per hit.
 - **Tuned for phones.** An iPhone-class tier (pixel ratio capped at 2, one shadow light, half-size textures, shaders compiled before the song starts) and an automatic resolution step-down if frames run slow.
 - **Soft shadows on a flat wall.** The wall is a plain colour that slowly changes; only shadows are drawn on it.
 - **Instrument filter.** Show everything, or only drums, only wooden bars, or only cymbals.

@@ -99,7 +99,7 @@ World units are arbitrary but consistent. Roughly, one unit is the width of a sm
 - The **wall** is the plane `z = 0`. `x` is horizontal, `y` is up (and the run descends toward negative `y`).
 - The **marble plane** is `z = ZM = 2.2`. Every piece's centre line and the marble live at this depth. Rods and pegs connect pieces back to the wall.
 - `R = 0.42` marble radius.
-- `G = 18` gravity (units / s²). Lower than a "real" scale so bounces have visible hang time.
+- `G0 = 18` base gravity (units / s²), lower than a "real" scale so bounces have visible hang time. The working gravity is `G = G0 * SPD`, where `SPD` is the Marble speed setting (1, 2 or 2.5), set in `build()`.
 - `PADH = [.55, .18, .1, .14]` thickness of drum, bar, cymbal, hidden start piece.
 - `PW = [1.18, 1.36, 1.43, .93]` widths used by planner collision tests. Geometry is authored larger and scaled by `0.62` in x and z in `mk`.
 - `REST = [.5, .62, .55, .5]` restitution per piece type.
@@ -478,3 +478,7 @@ What changed in the scene section, and why. Everything here is a pure function o
 - **Finish pass.** `draw(T)` renders the scene, then a full-screen vignette and film grain (grain seed from `T`, so it is deterministic) in the same canvas. This replaces the old CSS vignette so exported videos get it too.
 - **Phone performance.** `warm()` builds one piece of each type and a rail and renders once at start-up so shader compilation does not stall the first hits. The tick loop lowers the pixel ratio in 0.25 steps when frames stay above 24 ms and never raises it again. `cull` now disposes every per-piece material and glow sprite (`drop`).
 - **Verification.** Screenshots were taken in headless Chrome with software WebGL at 390x844 (iPhone 13 CSS size, pixel ratio 3, capped to 2). That checks the look and shader compilation, not real GPU frame rate or MP4 encoding; test those on a device.
+
+### 18.1 Marble speed (`SPD`)
+
+`build()` sets `G = G0 * SPD`, multiplies every hop drop candidate and the hop's minimum upward speed by `SPD`, and leaves the rail acceleration (`.714 * G0 * sin`) alone. Vertical distances therefore scale by `SPD` while every flight keeps its duration, so landings stay exactly on the beats. Measured on the 34 s demo (portrait iPhone 13 view): total fall 91 / 157 / 184 units and peak speed 13 / 24 / 30 units/s at 1 / 2 / 2.5, with the marble always on screen. Rail acceleration is not scaled because a faster exit speed carries the marble far sideways after the rail (demo reached x=8 at 2x). At 3x the demo already reaches x=6, which is the edge of a phone screen, so 2.5 is the top setting.

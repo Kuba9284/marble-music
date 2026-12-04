@@ -68,7 +68,8 @@ If you change a number, re-run the harness and check these still hold.
 |---|---|
 | Onsets are at least 0.36 s apart | A hop at `G = 18` needs that much time to drop at least half a marble |
 | Every hit time equals the start time of a segment | Landing accuracy: the marble's arrival and the piece's `t` must be the same number |
-| Hop `vx = ±5`, minimum drop 0.55 (1.7 on a turn) | Prevents the return row clipping the row above |
+| Hop `vx = ±5`, minimum drop 0.55 (1.7 on a turn), both multiplied by `SPD` | Prevents the return row clipping the row above |
+| `G = G0 * SPD`, but rail acceleration uses `G0` | Scaling gravity and drops together keeps every arc's shape and timing. Scaling rail acceleration too made rails throw the marble far outside the corridor (demo reached x=8 at 2x) |
 | Piece normal `ny >= 0.35` | Limits tilt to about 69° and guarantees top-face hits |
 | Rail centre line is 0.37 below the marble centre | The marble straddles two rods at `z = ZM ± 0.22`; changing rod spacing requires changing this |
 | Rail overhang 0.3 behind, 0.12 ahead | A long front overhang makes the marble clip when it leaves the rail |
@@ -109,7 +110,7 @@ In `analyze`: the threshold `avg * 1.4 + 0.6`, the window `W` (0.4 s), and the w
 
 ### 8.4 Change gravity or marble size
 
-`G` and `R` are used by the planner and by `frame()`. Changing either changes feasible hop heights, rail lengths and marble contact offsets (`0.37` is derived from `R` and the rod spacing). Treat as a physics change: rerun the harness, expect to retune drops and candidate lists, and recheck the camera (`D`, `xb`).
+`G` and `R` are used by the planner and by `frame()`. For a faster or slower fall use the `SPD` multiplier (the Marble speed setting) rather than editing `G0`; it scales gravity and drops together and is tested at 1, 2 and 2.5 (`node tests/harness.js index.html 5 2.5`). Changing either changes feasible hop heights, rail lengths and marble contact offsets (`0.37` is derived from `R` and the rod spacing). Treat as a physics change: rerun the harness, expect to retune drops and candidate lists, and recheck the camera (`D`, `xb`).
 
 ### 8.5 Change the look of the glass
 
