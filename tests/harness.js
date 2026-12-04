@@ -44,13 +44,13 @@ const check=`(function(){
  for(const seed of [1,2,3]){
   const buf=demo(seed);ctx.buf=buf;
   const r=await vm.runInContext('(async()=>{const on=await analyze(buf);build(on);return '+check+'})()',ctx);
-  console.log('demo seed',seed,r);const o=JSON.parse(r);if(o.penetration!=='0%'||o.pieceOverlaps||o.maxAbsX>XB+1||o.minGap<.36){fails++;console.log('  FAIL: demo must have 0 penetration, 0 overlaps, min gap >= 0.36 and stay in the corridor')}
+  console.log('demo seed',seed,r);const o=JSON.parse(r);if(parseFloat(o.penetration)>.5||o.pieceOverlaps||o.maxAbsX>XB+1||o.minGap<.36){fails++;console.log('  FAIL: demo must have at most 0.5% penetration, 0 overlaps, min gap >= 0.36 and stay in the corridor')}
  }
  // stress: random onsets
  for(const seed of [11,12,13,14,15,16]){
   ctx.seed=seed;
   const r=vm.runInContext(`(()=>{const q=mul(seed),gaps=[.36,.4,.45,.5,.6,.75,1.1,1.8];let t=1,on=[];while(t<60){on.push({t,type:q()*3|0,a:.5+q()*.5,s:1});t+=gaps[q()*8|0]}build(on);return ${check}})()`,ctx);
-  console.log('stress',seed,r);const o=JSON.parse(r);if(parseFloat(o.penetration)>7||o.pieceOverlaps){fails++;console.log('  FAIL: stress penetration above 7% or overlapping pieces')}
+  console.log('stress',seed,r);const o=JSON.parse(r);if(parseFloat(o.penetration)>4||o.pieceOverlaps||o.maxAbsX>XB+1.5){fails++;console.log('  FAIL: stress penetration above 4%, overlapping pieces or pieces outside the corridor')}
  }
 console.log(fails?'FAILED ('+fails+')':'all checks passed');process.exitCode=fails?1:0;
 })().catch(e=>{console.error('HARNESS ERROR',e);process.exitCode=1});

@@ -33,7 +33,7 @@ select option{color:#111}
 <button class="btn main" id="pick">Choose audio file</button>
 <button class="btn" id="demo">Try a demo melody</button>
 <input type="file" id="file" accept="audio/*,.mp3,.wav" hidden>
-<label class="chk">Marble speed<select id="spd"><option value="1">Normal</option><option value="2" selected>Fast (2x)</option><option value="2.5">Very fast (2.5x)</option></select></label>
+<label class="chk">Marble speed<select id="spd"><option value="1">Normal</option><option value="2">Fast (2x)</option><option value="3" selected>Very fast (3x)</option><option value="4">Extreme (4x)</option></select></label>
 <label class="chk">Instruments<select id="inst"><option value="all">All (mixed)</option><option value="0">Drums only</option><option value="1">Wooden bars only</option><option value="2">Cymbals only</option></select></label>
 <label class="chk"><input type="checkbox" id="clk" checked> Soft marble clicks</label>
 <label class="chk">Graphics<select id="q"><option value="u">Ultra</option><option value="b">Balanced</option></select></label>
@@ -95,7 +95,7 @@ async function analyze(b){
  return out.sort((x,y)=>x.t-y.t)}
 
 /* ---------- planner: neat descending zig-zag, a wire rail after every hit ---------- */
-const PAL=[0xff2bd6,0x25f4ff,0xffe21a,0xff4a2a,0x7dff3a,0xa64bff,0xff9a1a].map(C),REST=[.5,.62,.55,.5],PW=[1.18,1.36,1.43,.93],ALP=[.22,.32,.42,.52];
+const PAL=[0xff2bd6,0x25f4ff,0xffe21a,0xff4a2a,0x7dff3a,0xa64bff,0xff9a1a].map(C),REST=[.5,.62,.55,.5],PW=[1.18,1.36,1.43,.93],ALP=[.8,1,1.2,1.4]; // rail slopes in radians (46 to 80 degrees): rails are steep drops, not gentle ramps. Steep slopes turn speed into fall instead of sideways travel
 const sdBox=(p,x,y)=>{const c=Math.cos(p.th),s=Math.sin(p.th),dx=x-p.cx,dy=y-p.cy,qx=Math.abs(dx*c+dy*s)-p.w/2,qy=Math.abs(-dx*s+dy*c)-p.t/2;return Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)};
 const fl=(x,y,vx,vy,d)=>[x+vx*d,y+vy*d-.5*G*d*d,vx,vy-G*d];
 function chk(near,x,y,vx,vy,d){let bad=0;const N=Math.max(8,Math.ceil(d*50));for(let m=1;m<N;m++){const t=d*m/N,px=x+vx*t,py=y+vy*t-.5*G*t*t;for(const q of near)if(sdBox(q,px,py)<R-.06)bad++}return bad}
@@ -105,6 +105,9 @@ function pathBad(m,nl,near){let bad=0;
    if(g.k==0){x=g.x+g.vx*tau;y=g.y+g.vy*tau-.5*G*tau*tau}else{const sl=g.v0*tau+.5*g.a*tau*tau;x=g.x+g.tx*sl;y=g.y+g.ty*sl}
    for(const o of nl)if(sdBox(o,x,y)<R-.06){bad++;break}}}
  for(const r of m.rl)for(let k=-r.w/2;k<=r.w/2;k+=.4){const x=r.cx+Math.cos(r.th)*k,y=r.cy+Math.sin(r.th)*k;for(const o of near)if(sdBox(o,x,y)<.22){bad++;break}}
+ /* the new rails against flights: this motion's own and the previous few. A steep rail's back overhang can sit right in the arc the marble just flew. */
+ for(const g of m.sq.concat(segs.slice(-3)))if(g.k==0){const dd=Math.min((g.t1||g.t0+2)-g.t0,1),N=Math.ceil(dd*40);
+  for(let q=1;q<=N;q++){const tau=dd*q/N,x=g.x+g.vx*tau,y=g.y+g.vy*tau-.5*G*tau*tau;for(const o of m.rl)if(sdBox(o,x,y)<.22){bad++;break}}}
  return bad}
 function bounce(vx,vy,th,e,w,kick){let nx=-Math.sin(th),ny=Math.cos(th),vn=vx*nx+vy*ny;if(vn>0){nx=-nx;ny=-ny;vn=-vn}
  const o=Math.max(-vn*e,kick),ox=(vx-vn*nx)*.92+nx*o,oy=(vy-vn*ny)*.92+ny*o;
@@ -117,9 +120,13 @@ function motion(e,b,s,Dn,last,dir,ai,rng,dx){
  for(let first=1,d=dir;;first=0){
   F(first?(Dn<.8?.08:.14)+(dx||0):.45);
   if(!first)d=c[0]>0?-1:1;
-  const al=first?ALP[ai]:ALP[rng()*3|0],cs=Math.cos(al),sn=Math.sin(al),tx=d*cs,ty=-sn,v0=Math.max(.8,c[2]*tx+c[3]*ty),a=.714*G0*sn,
-   room=Math.max(.5,((d>0?xb-c[0]:c[0]+xb)-1.6)/cs),dm=(-v0+Math.sqrt(v0*v0+2*a*room))/a,
-   dr=Math.max(.1,Math.min(rem-.12,1,dm)),L=v0*dr+.5*a*dr*dr;
+  const al=first?ALP[ai]:ALP[rng()*4|0],cs=Math.cos(al),sn=Math.sin(al),tx=d*cs,ty=-sn,v0=Math.min(6/cs,Math.max(.8,c[2]*tx+c[3]*ty)),a=.714*G*sn,
+   room=Math.min(9,Math.max(.5,((d>0?xb-c[0]:c[0]+xb)-1.6)/cs)), // 9 = longest rail; steep rails at high speed would otherwise be taller than the screen
+  dm=(-v0+Math.sqrt(v0*v0+2*a*room))/a,
+   dr0=Math.max(.1,Math.min(rem-.12,1,dm));
+  /* shorten the rail until the marble's predicted landing x (rail end plus the flight that follows at its exit speed) stays inside the corridor.
+     Without this, steep fast rails launch the marble far off the sides of the screen. */
+  let dr=dr0,L=0;for(let k=0;k<9;k++){L=v0*dr+.5*a*dr*dr;const ve0=v0+a*dr,rm=rem-dr,ex=c[0]+tx*L+ve0*tx*(rm>.9?.45:rm);if(Math.abs(ex)<=xb+.3||dr<=.12)break;dr=Math.max(.1,dr*.8)}
   rl.push({cx:c[0]+tx*(L-.18)/2-sn*d*.37,cy:c[1]+ty*(L-.18)/2-cs*.37,th:Math.atan2(ty*d,tx*d),w:L+.42,t:.1});
   sq.push({k:1,t0,t1:t0+dr,x:c[0],y:c[1],tx,ty,v0,a,a0:ang,sg:d});
   const ve=v0+a*dr;ang-=d*L/R;c=[c[0]+tx*L,c[1]+ty*L,ve*tx+.9*sn*d,ve*ty+.9*cs];w=-d*ve/R;t0+=dr;rem-=dr;
@@ -136,10 +143,11 @@ function build(on){
  ev.forEach((e,i)=>{
   const last=i==ev.length-1,Dn=last?3:ev[i+1].t-e.t,T=PADH[e.type]/2+R,near=pl.slice(-80);
   e.x=s.x;e.y=s.y;
-  if(i>0&&!last&&Dn<.8){ // short gap: steady sideways speed; try deeper drops until the path is clear
-   const flip=Math.abs(e.x+dir*5*Dn)>xb;if(flip)dir=-dir;
-   const vx=dir*5,vi=.85*Math.max(0,-s.vy);let H=null,hb=1e9;
-   for(const dp0 of flip?[1.7,2.4,3.2,4.2]:[.55,.9,1.4,2]){const dp=dp0*SPD;
+  const rail=Dn>=.8||(Dn>=.62&&rng()<.35); // a few medium gaps also get a rail so the layout is not one repeating staircase
+  if(i>0&&!last&&!rail){ // short gap: sideways speed varies per hop; every drop depth that is clear is a candidate and one is picked at random
+   const vxm=4+rng()*2.4,flip=Math.abs(e.x+dir*vxm*Dn)>xb;if(flip)dir=-dir;
+   const vx=dir*vxm,vi=.85*Math.max(0,-s.vy),ok=[];let H=null,hb=1e9;
+   for(const dp0 of flip?[1.7,2.4,3.2,4.2]:[.55,.8,1.15,1.6,2.2]){const dp=dp0*SPD;
     let vy=Math.min((.5*G*Dn*Dn-dp)/Dn,vi);if(!flip)vy=Math.max(.5*SPD,vy);
     let nx=vx-s.vx,ny=vy-s.vy;const L=Math.hypot(nx,ny);nx/=L;ny/=L;if(ny<.35){nx=(nx<0?-1:1)*Math.sqrt(1-.1225);ny=.35}
     const pp={cx:e.x-nx*T,cy:e.y-ny*T,th:Math.atan2(-nx,ny),w:PW[e.type],t:PADH[e.type]};
@@ -148,7 +156,8 @@ function build(on){
     bad+=chk(near.concat(pp),e.x,e.y,vx,vy,Dn);
     const f=fl(e.x,e.y,vx,vy,Dn);for(const q of near)if(sdBox(q,f[0],f[1])<R+.35)bad++;
     if(bad<hb){hb=bad;H={vy,nx,ny,pp}}
-    if(!bad)break}
+    if(!bad)ok.push({vy,nx,ny,pp})}
+   if(ok.length)H=ok[rng()*ok.length|0];
    const{vy,nx,ny,pp}=H;
    e.nx=nx;e.ny=ny;e.th=pp.th;e.vx=vx;e.vy=vy;e.w=.5*s.w-.5*(vx*ny-vy*nx)/R*.8;pl.push(pp);
    segs.push({k:0,t0:e.t,t1:e.t+Dn,x:e.x,y:e.y,vx,vy,a0:s.ang,w:e.w});
@@ -163,13 +172,14 @@ function build(on){
     for(const q of near)for(let j=-2;j<=2;j++)if(sdBox(q,pp.cx+Math.cos(t)*j*pp.w/4,pp.cy+Math.sin(t)*j*pp.w/4)<pp.t/2+.12)bad++;
     bad+=chk(near.concat(pp),e.x,e.y,bb.vx,bb.vy,.1);
     const f=fl(e.x,e.y,bb.vx,bb.vy,.1);for(const q of near)if(sdBox(q,f[0],f[1])<R+.1)bad++;
-    const sc=Math.abs(t)*1.2+Math.max(0,1.5-bb.vx*dr)*2+bad*30+rng()*.2;
+    const sc=Math.abs(t)*1.2+Math.max(0,1.5-bb.vx*dr)*2+bad*30+rng()*.5;
     if(sc<best){best=sc;b=bb;th=t;p=pp}}
-   let m,mb=1e9;const nl=p?near.concat(p):near;
-   search:for(const dx of[0,.12,.25,.4])for(let ai=0;ai<4;ai++){const mm=motion(e,b,s,Dn,last,dr,ai,rng,dx),bad=pathBad(mm,nl,near)+(last||e.y-mm.end.y>=.55?0:3);if(bad<mb){mb=bad;m=mm}if(!bad)break search}
-   return{b,th,p,m}};
+   let m,mb=1e9;const nl=p?near.concat(p):near,a0=rng()*4|0;
+   /* cost = collision samples + too little drop + landing outside the corridor. A marble off screen is far worse than a brief clip, so that term outweighs any plausible collision count. */
+   search:for(const dx of[0,.12,.25,.4,.07,.18,.32])for(let j=0;j<4;j++){const ai=(a0+j)%4,mm=motion(e,b,s,Dn,last,dr,ai,rng,dx),bad=pathBad(mm,nl,near)+(last||e.y-mm.end.y>=.55?0:3)+(last||Math.abs(mm.end.x)<=xb+.3?0:200);if(bad<mb){mb=bad;m=mm}if(!bad)break search}
+   return{b,th,p,m,cost:mb}};
   let r=plan(dir);
-  if(!last&&Math.abs(r.m.end.x)>xb+.3){dir=-dir;r=plan(dir)}
+  if(!last&&r.cost>0){const r2=plan(-dir);if(r2.cost<r.cost)r=r2} // best plan still collides or leaves the corridor: also try the other side, keep the cheaper
   e.th=r.th;e.vx=r.b.vx;e.vy=r.b.vy;e.w=r.b.w;e.nx=r.b.nx;e.ny=r.b.ny;
   if(r.p)pl.push(r.p);for(const x of r.m.sq)segs.push(x);for(const x of r.m.rl){pl.push(x);rails.push(x)}
   s=r.m.end;dir=Math.sign(s.vx)||dir});

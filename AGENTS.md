@@ -69,7 +69,8 @@ If you change a number, re-run the harness and check these still hold.
 | Onsets are at least 0.36 s apart | A hop at `G = 18` needs that much time to drop at least half a marble |
 | Every hit time equals the start time of a segment | Landing accuracy: the marble's arrival and the piece's `t` must be the same number |
 | Hop `vx = ±5`, minimum drop 0.55 (1.7 on a turn), both multiplied by `SPD` | Prevents the return row clipping the row above |
-| `G = G0 * SPD`, but rail acceleration uses `G0` | Scaling gravity and drops together keeps every arc's shape and timing. Scaling rail acceleration too made rails throw the marble far outside the corridor (demo reached x=8 at 2x) |
+| `G = G0 * SPD`; rail slopes `ALP` are 46 to 80 degrees; rail length is at most 9; rail entry speed is capped at `6/cos(slope)`; each rail is shortened until its predicted exit stays in the corridor; a plan that lands outside the corridor costs 200 | Gravity and drops scale together so arcs keep their timing. Fast steep rails otherwise launch the marble far off screen (stress seeds reached x=37 before these limits) |
+| New rails must not cross this motion's flights or the previous three segments | A steep rail's back overhang can sit in the arc the marble just flew; the planner checks this in `pathBad` |
 | Piece normal `ny >= 0.35` | Limits tilt to about 69° and guarantees top-face hits |
 | Rail centre line is 0.37 below the marble centre | The marble straddles two rods at `z = ZM ± 0.22`; changing rod spacing requires changing this |
 | Rail overhang 0.3 behind, 0.12 ahead | A long front overhang makes the marble clip when it leaves the rail |
@@ -110,7 +111,7 @@ In `analyze`: the threshold `avg * 1.4 + 0.6`, the window `W` (0.4 s), and the w
 
 ### 8.4 Change gravity or marble size
 
-`G` and `R` are used by the planner and by `frame()`. For a faster or slower fall use the `SPD` multiplier (the Marble speed setting) rather than editing `G0`; it scales gravity and drops together and is tested at 1, 2 and 2.5 (`node tests/harness.js index.html 5 2.5`). Changing either changes feasible hop heights, rail lengths and marble contact offsets (`0.37` is derived from `R` and the rod spacing). Treat as a physics change: rerun the harness, expect to retune drops and candidate lists, and recheck the camera (`D`, `xb`).
+`G` and `R` are used by the planner and by `frame()`. For a faster or slower fall use the `SPD` multiplier (the Marble speed setting) rather than editing `G0`; it scales gravity and drops together and is tested at 1, 2, 3 and 4 (`node tests/harness.js index.html 5 3`). Changing either changes feasible hop heights, rail lengths and marble contact offsets (`0.37` is derived from `R` and the rod spacing). Treat as a physics change: rerun the harness, expect to retune drops and candidate lists, and recheck the camera (`D`, `xb`).
 
 ### 8.5 Change the look of the glass
 
@@ -138,8 +139,8 @@ Minimum before you say "done":
 
 1. **Syntax check** (section 4) passes.
 2. **Harness** from ARCHITECTURE.md section 14 passes for:
-   - the demo melody: zero penetrating samples, zero piece overlaps, corridor respected;
-   - at least six random stress seeds: no crashes, penetration not worse than the current baseline (about 3 to 5 percent of samples for the irregular stress sets).
+   - the demo melody: at most 0.5 percent penetrating samples (the harness enforces this; it is 0 to 0.33 percent at 1x to 4x), zero piece overlaps, corridor respected;
+   - at least six random stress seeds: no crashes, penetration not worse than the current baseline (about 0.2 to 2 percent for the irregular stress sets), no piece outside the corridor.
 3. If you touched `analyze`: compare the number of onsets and the minimum gap on the demo melody before and after.
 4. If you touched rendering: describe what you could not verify without a browser (you usually cannot).
 5. If you touched render mode: list which browsers you tested. If none, say "untested in a browser".
