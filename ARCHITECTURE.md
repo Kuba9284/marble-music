@@ -19,6 +19,7 @@ This document explains how Marble ASMR works from the first byte of audio to the
 - [15. Performance notes](#15-performance-notes)
 - [16. Known limitations and ideas](#16-known-limitations-and-ideas)
 - [17. Glossary](#17-glossary)
+- [18. Graphics pipeline (realism pass)](#18-graphics-pipeline-realism-pass)
 
 ---
 
@@ -463,3 +464,17 @@ Useful assertions (all used during development):
 - **Segment**: one entry of `segs`, a closed-form piece of the marble's motion.
 - **SDF / `sdBox`**: signed distance function to an oriented rectangle.
 - **VSM**: variance shadow maps, giving soft shadows from a single filtered map.
+## 18. Graphics pipeline (realism pass)
+
+What changed in the scene section, and why. Everything here is a pure function of `T` (plus `dt` smoothing), so live view and MP4 export still match.
+
+- **Quality tiers (`QT`).** `u` (desktop) and `b` (phones, chosen by `pointer:coarse`). Both cap the pixel ratio at 2; an iPhone 13 reports 3, which would cost 2.25x the pixels for no visible gain. `b` uses one shadow light, a 2048 map, `MeshStandardMaterial` instead of `MeshPhysicalMaterial`, lower-poly geometry and half-size procedural textures. Render mode always uses the `u` look at the chosen output size. 4K options are removed on phones.
+- **Studio environment.** The reflection environment is now a dim gradient room with HDR softbox rectangles, prefiltered with `PMREMGenerator.fromScene`. Realistic metal and glass are recognised by the shape of the lights in their highlights, so this matters more than any texture. Keep softbox intensities modest: the first version was too bright and washed the glass and lacquer to white.
+- **Glass marble.** Three transparent shells (back faces, front faces, additive shine) plus the opaque ribbon core. `glassFx` patches the standard shader: alpha grows towards the rim (Fresnel) and a cosine palette over the view angle tints the glass, shifting with `PH` (driven by song time). The marble itself does not cast into the shadow maps.
+- **Wall shadow of the marble.** `msh` (dark ring) and `cau` (coloured additive focus) are placed where the sun ray through the marble meets the wall (`SO`, `SA`, `SK`). This is how real glass shadows look, and it keeps the wall mesh flat.
+- **Contact shadows.** On desktop a second, tighter shadow light (`sun2`, intensity 0, shadow only) multiplies with the wide soft one, so the shadow is dark near the object and soft further away.
+- **Materials.** Roughness maps break up the highlights (streaks, wear). Wood bars are beveled extrusions with planar UVs. Chrome and clearcoat use the environment. The hit flash also drives an additive glow sprite per piece (cheap bloom).
+- **Bounce light.** `hemi.groundColor` follows the wall colour, so the undersides of pieces pick up the wall tint.
+- **Finish pass.** `draw(T)` renders the scene, then a full-screen vignette and film grain (grain seed from `T`, so it is deterministic) in the same canvas. This replaces the old CSS vignette so exported videos get it too.
+- **Phone performance.** `warm()` builds one piece of each type and a rail and renders once at start-up so shader compilation does not stall the first hits. The tick loop lowers the pixel ratio in 0.25 steps when frames stay above 24 ms and never raises it again. `cull` now disposes every per-piece material and glow sprite (`drop`).
+- **Verification.** Screenshots were taken in headless Chrome with software WebGL at 390x844 (iPhone 13 CSS size, pixel ratio 3, capped to 2). That checks the look and shader compilation, not real GPU frame rate or MP4 encoding; test those on a device.

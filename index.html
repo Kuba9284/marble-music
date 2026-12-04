@@ -171,20 +171,33 @@ function build(on){
  dur=ev[ev.length-1].t}
 
 /* ---------- scene ---------- */
+const COARSE=matchMedia('(pointer:coarse)').matches,TS=COARSE?1:2; // phones get half-size procedural textures (about 4x less memory and start-up work)
+/* quality tiers. u: desktop, two shadow lights (sharp contact shadow inside a soft one), physical materials.
+   b: iPhone class, one shadow light, cheaper materials. Both cap the pixel ratio at 2 (an iPhone 13 reports 3). */
+const QT={u:{pr:2,sh:4096,blur:25,two:true,phys:true},b:{pr:2,sh:2048,blur:12,two:false,phys:false}};
+const qt=()=>$('q')?QT[$('q').value]:QT.u,P=()=>qt().phys;
 const renderer=new TH.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.outputEncoding=TH.sRGBEncoding;renderer.toneMapping=TH.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=TH.VSMShadowMap;document.body.prepend(renderer.domElement);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=TH.VSMShadowMap;renderer.autoClear=false;document.body.prepend(renderer.domElement);
 const scene=new TH.Scene(),cam=new TH.PerspectiveCamera(48,1,.5,200),rr=mul(3);
-function cvs(w,h,f){const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.scale(2,2);f(x,w,h);const t=new TH.CanvasTexture(c);t.encoding=TH.sRGBEncoding;t.anisotropy=16;t.wrapS=t.wrapT=TH.RepeatWrapping;return t}
-{const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);
- g.addColorStop(0,'#d5dcea');g.addColorStop(.5,'#8d9097');g.addColorStop(1,'#3b3731');x.fillStyle=g;x.fillRect(0,0,512,256);
- x.filter='blur(8px)';x.fillStyle='#fff';x.fillRect(300,40,90,50);x.fillRect(60,70,50,30);
- const t=new TH.CanvasTexture(c);t.mapping=TH.EquirectangularReflectionMapping;t.encoding=TH.sRGBEncoding;
- scene.environment=new TH.PMREMGenerator(renderer).fromEquirectangular(t).texture}
-scene.add(new TH.HemisphereLight(0xffffff,0x665e55,.45));
-const sun=new TH.DirectionalLight(0xfff1dd,2.6);sun.castShadow=true;
+function cvs(w,h,f,lin,sc=TS){const c=document.createElement('canvas');c.width=w*sc;c.height=h*sc;const x=c.getContext('2d');x.scale(sc,sc);f(x,w,h);const t=new TH.CanvasTexture(c);if(!lin)t.encoding=TH.sRGBEncoding;t.anisotropy=COARSE?4:16;t.wrapS=t.wrapT=TH.RepeatWrapping;return t}
+/* studio environment: a dim gradient room with HDR softboxes, prefiltered once. This is what the glass, metal and lacquer reflect,
+   and it is the single biggest realism gain: real objects are recognisable by the shape of the windows in their highlights. */
+{const es=new TH.Scene(),dg=new TH.SphereGeometry(40,48,24),pa=dg.attributes.position,col=new Float32Array(pa.count*3),
+  lo=[.03,.028,.026],mid=[.16,.17,.19],hi=[.42,.45,.52],mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ for(let i=0;i<pa.count;i++){const t=pa.getY(i)/40*.5+.5;col.set(t<.5?mix(lo,mid,t*2):mix(mid,hi,(t-.5)*2),i*3)}
+ dg.setAttribute('color',new TH.BufferAttribute(col,3));es.add(new TH.Mesh(dg,new TH.MeshBasicMaterial({vertexColors:true,side:TH.BackSide})));
+ const sb=(x,y,z,w,h,k,c)=>{const m=new TH.Mesh(new TH.PlaneGeometry(w,h),new TH.MeshBasicMaterial({color:new TH.Color(c).multiplyScalar(k),side:TH.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);es.add(m)};
+ sb(16,14,18,12,8,6,0xfff0dc);sb(-24,4,12,6,20,1.8,0xcfe0ff);sb(0,28,8,30,4,3.5,0xffffff);sb(22,5,-16,3,22,2.5,0xffffff);sb(-8,-22,16,22,5,.3,0xffe8c8);
+ scene.environment=new TH.PMREMGenerator(renderer).fromScene(es,.03).texture}
+const hemi=new TH.HemisphereLight(0xffffff,0x665e55,.4),fill=new TH.DirectionalLight(0xbcd0ff,.55);fill.position.set(-14,4,12);scene.add(hemi,fill);
+/* sun casts the wide soft shadow; sun2 (desktop only, intensity 0, shadow only) adds a tight sharp one. Multiplying the two gives a dark
+   contact core with a soft halo, which is how a real shadow widens with distance from the object. */
+const sun=new TH.DirectionalLight(0xfff1dd,2.6),sun2=new TH.DirectionalLight(0xffffff,0);
+for(const s of[sun,sun2]){s.castShadow=true;scene.add(s,s.target)}
 Object.assign(sun.shadow.camera,{left:-28,right:28,top:28,bottom:-28,near:.5,far:90});
-sun.shadow.bias=-.0004;sun.shadow.radius=8;sun.shadow.blurSamples=25;scene.add(sun,sun.target);
+Object.assign(sun2.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.5,far:90});
+sun.shadow.bias=sun2.shadow.bias=-.0004;sun.shadow.radius=8;sun2.shadow.radius=2.2;sun2.shadow.blurSamples=10;
 const WALLS=[0x4a8f78,0x9b6a86,0x5d7c98,0x8c8a5e,0x8470a8].map(C),wallCol=WALLS[0].clone();
 
 const wall=new TH.Mesh(new TH.PlaneGeometry(140,320),new TH.MeshBasicMaterial({color:wallCol,toneMapped:false}));
@@ -202,55 +215,104 @@ const darkT=cvs(256,256,(x,w,h)=>{x.fillStyle='#2b2d33';x.fillRect(0,0,w,h);
  for(let i=0;i<500;i++){x.fillStyle='rgba(255,255,255,.12)';x.fillRect(rr()*w,rr()*h,1,1)}});
 const lathe=cvs(512,512,(x,w,h)=>{x.fillStyle='#9a7330';x.fillRect(0,0,w,h);for(let r=4;r<256;r+=.8){x.strokeStyle=rr()>.5?`rgba(255,225,150,${rr()*.22})`:`rgba(40,20,0,${rr()*.25})`;x.beginPath();x.arc(256,256,r,0,7);x.stroke()}x.fillStyle='#3a2a10';x.beginPath();x.arc(256,256,26,0,7);x.fill()});
 const headT=cvs(512,512,(x,w,h)=>{x.fillStyle='#e8e4d8';x.fillRect(0,0,w,h);for(let i=0;i<14000;i++){x.fillStyle=`rgba(${rr()>.5?'0,0,0':'255,255,255'},${rr()*.08})`;x.fillRect(rr()*w,rr()*h,2,2)}for(let u=0;u<w;u+=4){x.strokeStyle='rgba(0,0,0,.06)';x.lineWidth=1;x.beginPath();x.moveTo(u,0);x.lineTo(u,h);x.moveTo(0,u);x.lineTo(w,u);x.stroke()}x.strokeStyle='rgba(90,85,75,.5)';x.lineWidth=14;x.beginPath();x.arc(256,256,246,0,7);x.stroke();const g=x.createRadialGradient(256,256,20,256,256,250);g.addColorStop(0,'rgba(0,0,0,.2)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h)});
-/* clear glass marble with white tapered ribbons inside, like the reference */
+/* roughness maps (green channel, linear). Real surfaces are never uniformly glossy: streaks, wear and grain break up the highlights. */
+const rgh=(w,h,base,amp,vert)=>cvs(w,h,(x,w,h)=>{x.fillStyle=`rgb(${base},${base},${base})`;x.fillRect(0,0,w,h);
+ for(let i=0;i<2500;i++){const v=base+(rr()-.5)*amp*2|0;x.strokeStyle=`rgba(${v},${v},${v},.5)`;x.lineWidth=.5+rr()*1.5;const a=rr()*w,b=rr()*h,l=10+rr()*120;x.beginPath();x.moveTo(a,b);vert?x.lineTo(a,b+l):x.lineTo(a+l,b);x.stroke()}},true);
+const woodR=rgh(512,256,150,60,false),metalR=rgh(512,256,95,40,false),darkR=rgh(128,128,90,50,true),headR=rgh(256,256,140,45,false);
+/* marble core: opaque-pass ribbons (alpha test) in saturated colours, seen through the tinted glass */
 const rib=(x,w,h,pal)=>{const q=mul(11);x.lineCap='round';
  for(let i=0;i<7;i++){x.strokeStyle=pal?pal[i%pal.length]:'#fff';const y0=q()*h,ph=q()*6,A=40+q()*60;for(let k=0;k<60;k++){const u0=k*w/60,u1=(k+1)*w/60;x.lineWidth=4+70*Math.sin(Math.PI*k/60)**2;x.beginPath();x.moveTo(u0,y0+Math.sin(u0*.012+ph)*A);x.lineTo(u1,y0+Math.sin(u1*.012+ph)*A);x.stroke()}}
  for(let i=0;i<14;i++){x.fillStyle=pal?pal[i%pal.length]:'#fff';x.beginPath();x.arc(q()*w,q()*h,5+q()*9,0,7);x.fill()}};
-const swirl=cvs(1024,512,(x,w,h)=>rib(x,w,h,['#27c4ff','#ff3fa4','#ffd21f','#ffffff']));
-const swirlA=cvs(1024,512,(x,w,h)=>{x.fillStyle='#000';x.fillRect(0,0,w,h);rib(x,w,h,null)});
-const marble=new TH.Group();
-const sphG=new TH.SphereGeometry(R,96,64),
- glass=new TH.Mesh(sphG,new TH.MeshStandardMaterial({color:0xcfe6ff,transparent:true,opacity:.26,roughness:.05,envMapIntensity:1,depthWrite:false})),
- shine=new TH.Mesh(sphG,new TH.MeshStandardMaterial({color:0xffffff,metalness:1,roughness:.03,envMapIntensity:1.5,transparent:true,opacity:.4,blending:TH.AdditiveBlending,depthWrite:false}));
-glass.castShadow=true;glass.renderOrder=1;shine.renderOrder=2;
-const core=new TH.Mesh(new TH.SphereGeometry(R*.76,64,48),new TH.MeshStandardMaterial({map:swirl,alphaMap:swirlA,alphaTest:.5,side:TH.DoubleSide,roughness:.3,color:0xffffff}));
-marble.add(core,glass,shine);
+const swirl=cvs(1024,512,(x,w,h)=>rib(x,w,h,['#12b8ff','#ff2d95','#ffcf10','#7dff3a','#ffffff']),false,2);
+const swirlA=cvs(1024,512,(x,w,h)=>{x.fillStyle='#000';x.fillRect(0,0,w,h);rib(x,w,h,null)},false,2);
+const rad=st=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);st.forEach(([o,a])=>g.addColorStop(o,a));x.fillStyle=g;x.fillRect(0,0,128,128);const t=new TH.CanvasTexture(c);t.encoding=TH.sRGBEncoding;return t};
+const glowT=rad([[0,'rgba(255,255,255,1)'],[.25,'rgba(255,255,255,.55)'],[.6,'rgba(255,255,255,.12)'],[1,'rgba(255,255,255,0)']]);
+/* semi-transparent coloured glass. Fresnel makes the rim more opaque and reflective than the centre, and a cosine palette over the
+   view angle gives a slowly shifting iridescent tint (the shift is driven by song time, so renders stay deterministic). */
+const PH={value:0},glassFx=(m,tk,ea)=>{m.onBeforeCompile=s_=>{s_.uniforms.uPh=PH;s_.uniforms.uTk={value:tk};s_.uniforms.uEa={value:ea};
+ s_.fragmentShader='uniform float uPh,uTk,uEa;\n'+s_.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+ `float ndv=abs(dot(normal,normalize(vViewPosition)));float fr=pow(1.0-ndv,3.0);
+  vec3 ir=0.5+0.5*cos(6.28318*(vec3(0.0,0.33,0.67)+ndv*0.8+uPh));
+  vec3 gc=mix(outgoingLight,outgoingLight*ir*1.5+ir*0.1,uTk);
+  gl_FragColor=vec4(gc,clamp(diffuseColor.a+fr*0.22+(1.0-ndv)*uEa,0.0,1.0));`)}};
+const marble=new TH.Group(),sphG=new TH.SphereGeometry(R,COARSE?48:80,COARSE?32:56),
+ gBack=new TH.MeshStandardMaterial({color:0x2fa8ff,transparent:true,opacity:.5,roughness:.08,side:TH.BackSide,depthWrite:false,envMapIntensity:.35}),
+ gFront=new TH.MeshStandardMaterial({color:0x7fd0ff,transparent:true,opacity:.14,roughness:.04,depthWrite:false,envMapIntensity:.7}),
+ gShine=new TH.MeshStandardMaterial({color:0xffffff,metalness:1,roughness:.02,envMapIntensity:1.1,transparent:true,opacity:.16,blending:TH.AdditiveBlending,depthWrite:false});
+glassFx(gBack,.9,.05);glassFx(gFront,.7,.08);
+const back=new TH.Mesh(sphG,gBack),glass=new TH.Mesh(sphG,gFront),shine=new TH.Mesh(sphG,gShine);
+back.renderOrder=1;glass.renderOrder=2;shine.renderOrder=3;
+const core=new TH.Mesh(new TH.SphereGeometry(R*.74,COARSE?32:48,COARSE?24:32),new TH.MeshStandardMaterial({map:swirl,alphaMap:swirlA,alphaTest:.5,side:TH.DoubleSide,roughness:.3,color:0xffffff,emissive:0xffffff,emissiveMap:swirl,emissiveIntensity:.3}));
+marble.add(core,back,glass,shine);
 for(let i=0;i<7;i++){const b=new TH.Mesh(new TH.SphereGeometry(.015+rr()*.025,12,8),new TH.MeshStandardMaterial({color:0xffffff,roughness:.1,metalness:.3})),a=rr()*6.28,c=rr()*2-1,r=R*.55*Math.sqrt(rr()),q=Math.sqrt(1-c*c);b.position.set(r*q*Math.cos(a),r*c,r*q*Math.sin(a));marble.add(b)}
 scene.add(marble);
+/* Glass does not throw a solid shadow. It throws a dark ring (light bent away at the rim) with a bright, tinted focus in the middle (the caustic).
+   Both are small separate sprites in front of the wall, placed where the sun ray through the marble meets the wall, so the wall mesh itself stays flat.
+   Set CAUSTIC=false to remove them. The marble itself does not cast into the shadow maps. */
+const CAUSTIC=true,SO=[-13*ZM/11,-10*ZM/11],SA=Math.atan2(-10,-13),SK=1/(11/Math.hypot(13,10,11)); // shift, direction and stretch of the sun's projection onto the wall
+const mshT=rad([[0,'rgba(20,16,42,.10)'],[.45,'rgba(20,16,42,.16)'],[.66,'rgba(20,16,42,.55)'],[.78,'rgba(20,16,42,.45)'],[1,'rgba(20,16,42,0)']]);
+const msh=new TH.Mesh(new TH.PlaneGeometry(R*3,R*3),new TH.MeshBasicMaterial({map:mshT,transparent:true,depthWrite:false,toneMapped:false})),
+ cau=new TH.Mesh(new TH.PlaneGeometry(R*2.2,R*2.2),new TH.MeshBasicMaterial({map:glowT,transparent:true,opacity:.6,blending:TH.AdditiveBlending,depthWrite:false,toneMapped:false}));
+for(const m of[msh,cau]){m.rotation.z=SA;m.scale.set(SK,1,1);m.renderOrder=1;m.visible=CAUSTIC;scene.add(m)}
 
-const geo=[new TH.CylinderGeometry(.95,.95,PADH[0],48),new TH.BoxGeometry(2.2,PADH[1],2.2),new TH.CylinderGeometry(1.15,1.15,PADH[2],64),new TH.BoxGeometry(1.5,PADH[3],1.1)];
-const rodG=new TH.CylinderGeometry(.07,.07,ZM,10).rotateX(Math.PI/2).translate(0,0,ZM/2),pegG=new TH.SphereGeometry(.17,16,12),blk=new TH.MeshStandardMaterial({map:darkT,bumpMap:darkT,bumpScale:.5,color:0x9a9ca6,roughness:.34,metalness:.8});
+const bw=1.06,bt=PADH[1]-.08,bs=new TH.Shape();bs.moveTo(-bw,-bw);bs.lineTo(bw,-bw);bs.lineTo(bw,bw);bs.lineTo(-bw,bw);bs.closePath();
+/* beveled bar: the tiny rounded edge catches light, which is what makes a block read as a real piece of wood instead of a box */
+const barGeo=new TH.ExtrudeGeometry(bs,{depth:bt,bevelEnabled:true,bevelThickness:.04,bevelSize:.04,bevelSegments:3,curveSegments:1}).translate(0,0,-bt/2).rotateX(-Math.PI/2);
+{const p=barGeo.attributes.position,n=barGeo.attributes.normal,uv=barGeo.attributes.uv;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));
+  if(ay>=ax&&ay>=az)uv.setXY(i,x/4.4+.5,z/4.4+.5);else if(ax>=az)uv.setXY(i,z/4.4+.5,y/1.5);else uv.setXY(i,x/4.4+.5,y/1.5)}}
+const geo=[new TH.CylinderGeometry(.95,.95,PADH[0],COARSE?36:48),barGeo,new TH.CylinderGeometry(1.15,1.15,PADH[2],COARSE?48:64),new TH.BoxGeometry(1.5,PADH[3],1.1)];
+const rodG=new TH.CylinderGeometry(.07,.07,ZM,10).rotateX(Math.PI/2).translate(0,0,ZM/2),pegG=new TH.SphereGeometry(.17,16,12),blk=new TH.MeshStandardMaterial({map:darkT,bumpMap:darkT,bumpScale:.5,roughnessMap:darkR,color:0x9a9ca6,roughness:1,metalness:.8});
 const hoopR=new TH.TorusGeometry(.95,.04,10,48).rotateX(Math.PI/2),bellG=new TH.SphereGeometry(.3,32,12,0,Math.PI*2,0,Math.PI/2),barG=new TH.CylinderGeometry(.05,.05,1,10).rotateZ(Math.PI/2),hoopG=new TH.TorusGeometry(.22,.03,8,24,Math.PI).rotateY(Math.PI/2).rotateX(Math.PI),crossG=new TH.CylinderGeometry(.045,.045,.5,8).rotateX(Math.PI/2);
-const M=o=>new TH.MeshPhysicalMaterial(Object.assign({envMapIntensity:.9},o)),pads=new Map();
-function mats(e){const em={emissive:e.col,emissiveIntensity:0};
- if(e.type==0){const h=M({map:headT,bumpMap:headT,bumpScale:.5,roughness:.5,clearcoat:.2,...em});return{a:[M({map:metalT,bumpMap:metalT,bumpScale:.4,metalness:.95,roughness:.28}),h,M({color:0x222226,metalness:.9,roughness:.4})],gl:[h]}}
- if(e.type==1){const m=M({map:wood,bumpMap:wood,bumpScale:.6,roughness:.35,clearcoat:.8,clearcoatRoughness:.15,...em});return{a:m,gl:[m]}}
+const M=o=>new(P()?TH.MeshPhysicalMaterial:TH.MeshStandardMaterial)(Object.assign({envMapIntensity:1},o)),pads=new Map(),
+ glowM=e=>new TH.SpriteMaterial({map:glowT,color:e.col,blending:TH.AdditiveBlending,transparent:true,depthWrite:false,opacity:0});
+function mats(e){const em={emissive:e.col,emissiveIntensity:0},cc=(a,b)=>P()?{clearcoat:a,clearcoatRoughness:b}:{};
+ if(e.type==0){const h=M({map:headT,bumpMap:headT,bumpScale:.5,roughnessMap:headR,roughness:1,...cc(.25,.3),...em});return{a:[M({map:metalT,bumpMap:metalT,bumpScale:.12,roughnessMap:metalR,roughness:1,metalness:.95}),h,M({color:0x222226,metalness:.9,roughness:.4})],gl:[h]}}
+ if(e.type==1){const m=M({map:wood,bumpMap:wood,bumpScale:.6,roughnessMap:woodR,roughness:1,...cc(.8,.15),...em});return{a:m,gl:[m]}}
  if(e.type==2){const c=M({map:lathe,metalness:1,roughness:.32,bumpMap:lathe,bumpScale:.6,...em});return{a:[M({color:0x8a6a2c,metalness:1,roughness:.3}),c,c],gl:[c]}}
  return{a:blk,gl:[]}}
-function mk(i){const e=ev[i];if(e.hide)return;const T=PADH[e.type]/2+R,g=new TH.Group(),{a,gl}=mats(e);
+function mkE(e){const T=PADH[e.type]/2+R,g=new TH.Group(),{a,gl}=mats(e),x=[]; // x: extra disposables
  const p=new TH.Mesh(geo[e.type],a);p.rotation.z=e.th;p.position.z=ZM;p.scale.set(.62,1,.62);p.castShadow=true;
  const rod=new TH.Mesh(rodG,blk),peg=new TH.Mesh(pegG,blk);rod.castShadow=peg.castShadow=true;
- if(e.type==0){const hm=M({color:0xbfc2c8,metalness:1,roughness:.2});for(const q of[-1,1]){const r=new TH.Mesh(hoopR,hm);r.position.y=q*PADH[0]/2;r.castShadow=true;p.add(r)}}
- if(e.type==2){const bl=new TH.Mesh(bellG,M({color:0x8a6a2c,metalness:1,roughness:.25}));bl.position.y=PADH[2]/2;bl.castShadow=true;p.add(bl)}
- g.add(p,rod,peg);g.position.set(e.x-e.nx*T,e.y-e.ny*T,0);scene.add(g);pads.set(i,{g,gl,p,a})}
+ if(e.type==0){const hm=M({color:0xbfc2c8,metalness:1,roughness:.2});x.push(hm);for(const q of[-1,1]){const r=new TH.Mesh(hoopR,hm);r.position.y=q*PADH[0]/2;r.castShadow=true;p.add(r)}}
+ if(e.type==2){const bm=M({color:0x8a6a2c,metalness:1,roughness:.25}),bl=new TH.Mesh(bellG,bm);x.push(bm);bl.position.y=PADH[2]/2;bl.castShadow=true;p.add(bl)}
+ /* cheap bloom: a tinted additive glow that fades with the hit flash */
+ const sp=new TH.Sprite(glowM(e));sp.scale.set(4.2,4.2,1);sp.position.set(0,0,ZM+.4);sp.visible=false;x.push(sp.material);
+ g.add(p,rod,peg,sp);g.position.set(e.x-e.nx*T,e.y-e.ny*T,0);scene.add(g);return{g,gl,p,a,sp,x}}
+const mk=i=>{if(!ev[i].hide)pads.set(i,mkE(ev[i]))},drop=o=>{scene.remove(o.g);[].concat(o.a).forEach(m=>m!==blk&&m.dispose());o.x.forEach(m=>m.dispose())};
 function mkRail(r){const g=new TH.Group(),Lr=r.w;g.position.set(r.cx,r.cy,0);g.rotation.z=r.th;
  for(const z of[-.22,.22]){const m=new TH.Mesh(barG,blk);m.scale.x=Lr;m.position.z=ZM+z;m.castShadow=true;g.add(m)}
  for(let u=-Lr/2+.5;u<=Lr/2-.4;u+=.9){const h=new TH.Mesh(hoopG,blk);h.position.set(u,0,ZM);h.castShadow=true;g.add(h)}
  for(const u of[-Lr/2+.45,Lr/2-.45]){const st=new TH.Mesh(rodG,blk),pg=new TH.Mesh(pegG,blk),cr=new TH.Mesh(crossG,blk);st.position.x=pg.position.x=cr.position.x=u;cr.position.z=ZM;st.castShadow=pg.castShadow=cr.castShadow=true;g.add(st,pg,cr)}
  scene.add(g);return g}
 function cull(y){let hi=idx,lo=idx;while(ev[hi+1]&&ev[hi+1].y>y-34)hi++;while(lo>1&&ev[lo-1].y<y+34)lo--;
- for(const[i,o]of pads)if(i<lo||i>hi){scene.remove(o.g);[].concat(o.a).forEach(m=>m!==blk&&m.dispose());pads.delete(i)}
+ for(const[i,o]of pads)if(i<lo||i>hi){drop(o);pads.delete(i)}
  for(let i=lo;i<=hi;i++)if(!pads.has(i))mk(i);
  for(const r of rails){const n=r.cy<y+36&&r.cy>y-36;if(n&&!r.m)r.m=mkRail(r);else if(!n&&r.m){scene.remove(r.m);r.m=null}}}
-function resetRun(){for(const o of pads.values())scene.remove(o.g);pads.clear();for(const r of rails)if(r.m){scene.remove(r.m);r.m=null}idx=0;sg=0;cy=0}
+function resetRun(){for(const o of pads.values())drop(o);pads.clear();for(const r of rails)if(r.m){scene.remove(r.m);r.m=null}idx=0;sg=0;cy=0}
 
 /* ---------- camera + sizing ---------- */
+let prC=2; // current pixel ratio; the live loop lowers it if frames run slow
 function calcCam(){const k=Math.tan(24*Math.PI/180);D=Math.max(18,Math.min(34,ZM+6.4/(k*cam.aspect)));xb=Math.max(3,Math.min(5.2,(D-ZM)*k*cam.aspect-1.4))}
-function setShadow(n){sun.shadow.mapSize.set(n,n);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-function resize(){if(rendering)return;const w=innerWidth,h=innerHeight,u=$('q').value=='u';renderer.setPixelRatio(Math.min(devicePixelRatio,u?2:1.25));renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();calcCam();setShadow(u?4096:2048)}
+function setQ(){const t=rendering?QT.u:qt(),n=rendering?4096:t.sh;sun2.castShadow=sun2.visible=t.two;sun.shadow.blurSamples=t.blur;sun.shadow.mapSize.set(n,n);sun2.shadow.mapSize.set(2048,2048);
+ for(const s of[sun,sun2]){if(s.shadow.map){s.shadow.map.dispose();s.shadow.map=null}if(s.shadow.mapPass){s.shadow.mapPass.dispose();s.shadow.mapPass=null}}}
+function resize(){if(rendering)return;const w=innerWidth,h=innerHeight;prC=Math.min(devicePixelRatio,qt().pr);renderer.setPixelRatio(prC);renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();calcCam();setQ()}
 function view(){wall.material.color.copy(wallCol);renderer.setClearColor(wallCol);wall.position.set(0,cy,0);sh.position.set(0,cy,.01);
- cam.position.set(1.2,cy+3.6,D);cam.lookAt(.3,cy-1.6,0);sun.position.set(13,cy+10,11);sun.target.position.set(0,cy,0)}
-$('q').value=matchMedia('(pointer:coarse)').matches?'b':'u';$('q').onchange=resize;addEventListener('resize',resize);resize();
+ cam.position.set(1.2,cy+3.6,D);cam.lookAt(.3,cy-1.6,0);sun.position.set(13,cy+10,11);sun.target.position.set(0,cy,0);sun2.position.copy(sun.position);sun2.target.position.copy(sun.target.position)}
+$('q').value=COARSE?'b':'u';$('q').onchange=()=>{resize();resetRun()};addEventListener('resize',resize);
+if(COARSE)[...$('res').options].forEach(o=>{if(+o.value.split('x')[0]>2000)o.remove()}); // 4K does not fit in a phone tab's memory
+resize();
+
+/* ---------- screen-space finish: vignette + film grain, drawn inside the canvas so live view and MP4 match ---------- */
+const postS=new TH.Scene(),postC=new TH.OrthographicCamera(-1,1,1,-1,0,1),
+ postM=new TH.ShaderMaterial({uniforms:{uT:{value:0}},transparent:true,depthTest:false,depthWrite:false,blending:TH.CustomBlending,blendSrc:TH.OneFactor,blendDst:TH.OneMinusSrcAlphaFactor,blendEquation:TH.AddEquation,
+  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+  fragmentShader:`varying vec2 v;uniform float uT;
+float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
+void main(){vec2 q=v-.5;float vg=smoothstep(.3,.85,length(q))*.34;
+ float g=h(gl_FragCoord.xy+fract(uT*7.13)*97.0)-.5,ga=abs(g)*.07;vec3 gc=g>0.0?vec3(ga):vec3(0.0);
+ gl_FragColor=vec4(gc,vg+ga-vg*ga);}`}),pq=new TH.Mesh(new TH.PlaneGeometry(2,2),postM);pq.frustumCulled=false;postS.add(pq);
+function draw(T){renderer.clear();renderer.render(scene,cam);postM.uniforms.uT.value=T;renderer.render(postS,postC)}
 
 /* ---------- per-frame update (shared by live view and video render) ---------- */
 function frame(T,dt,live){
@@ -260,13 +322,18 @@ function frame(T,dt,live){
  if(g.k==0){x=g.x+g.vx*tau;y=g.y+g.vy*tau-.5*G*tau*tau;ang=g.a0+g.w*tau}
  else{const sl=g.v0*tau+.5*g.a*tau*tau;x=g.x+g.tx*sl;y=g.y+g.ty*sl;ang=g.a0-g.sg*sl/R}
  marble.position.set(x,y,ZM);marble.rotation.z=ang;
+ PH.value=Math.max(0,T)*.04;msh.position.set(x+SO[0],y+SO[1],.012);cau.position.set(x+SO[0],y+SO[1],.016);cau.material.color.setHSL(PH.value%1,.75,.6);
  const off=y-2-cy;{const ex=off-Math.max(-2.2,Math.min(2.2,off));cy+=ex*(1-Math.exp(-(2.2+Math.abs(ex)*1.5)*dt))}
  cull(y);$('bar').style.width=Math.max(0,Math.min(100,T/dur*100))+'%';
  const wt=WALLS[Math.floor(Math.max(0,T)/9)%WALLS.length];wallCol.lerp(wt,1-Math.exp(-1.4*dt));
- for(const[i,o]of pads){const q=ev[i];q.fl=Math.max(0,q.fl-dt*3.2);o.gl.forEach(m=>m.emissiveIntensity=q.fl*q.fl*2.6);
+ hemi.groundColor.copy(wallCol).multiplyScalar(1.3); // colour bleeding: the lit wall bounces its own colour onto the undersides of the pieces
+ for(const[i,o]of pads){const q=ev[i];q.fl=Math.max(0,q.fl-dt*3.2);o.gl.forEach(m=>m.emissiveIntensity=q.fl*q.fl*2.6);o.sp.visible=q.fl>.01;o.sp.material.opacity=q.fl*q.fl*.85;
   const u=q.hit==null?9:T-q.hit,d=u<.5?-.2*Math.sin(Math.PI*u/.5)*(1-.3*u/.5):0; // pad dips smoothly, then springs back
   o.p.position.set(q.nx*d,q.ny*d,ZM)}
  view()}
+/* compile every shader once at start-up. On iOS a first-time compile in the middle of a song is a visible hitch. */
+function warm(){const tm=[0,1,2].map(t=>mkE({type:t,col:PAL[t],th:0,nx:0,ny:1,x:t*2-2,y:0})),rl=mkRail({cx:0,cy:-2,th:0,w:3});view();draw(0);tm.forEach(drop);scene.remove(rl)}
+warm();
 
 /* ---------- sound + flow ---------- */
 function click(e){if(!$('clk').checked||AC.state!='running')return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
@@ -288,11 +355,11 @@ $('file').onchange=e=>{const f=e.target.files[0];if(f)f.arrayBuffer().then(load)
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.arrayBuffer().then(load)});
 $('demo').onclick=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
- const sr=44100,b=AC.createBuffer(1,sr*36,sr),d=b.getChannelData(0),sc=[0,3,5,7,10,12,15,17],sp=60/132/2;
+ const sr=44100,b=AC.createBuffer(1,sr*36,sr),d=b.getChannelData(0),sc=[0,3,5,7,10,12,15,17],sp=60/132/2,dn=mul(5); // seeded so the demo gives the same hits every run
  for(let n=0;n*sp<34;n++){const s=Math.floor(n*sp*sr),f=220*2**(sc[(n*5+(n>>3)*3)%8]/12)*(n%16<8?1:1.5);
   if(n%7!=3)for(let i=0;i<sr*.5;i++)d[s+i]+=Math.sin(6.283*f*i/sr)*Math.exp(-i/sr*7)*.25;
   if(n%4==0)for(let i=0;i<sr*.25;i++){const t=i/sr;d[s+i]+=Math.sin(6.283*(50*t+4*(1-Math.exp(-30*t))))*Math.exp(-t*9)*.7}
-  if(n%2==1)for(let i=0;i<sr*.05;i++)d[s+i]+=(Math.random()-.5)*Math.exp(-i/sr*90)*.2}
+  if(n%2==1)for(let i=0;i<sr*.05;i++)d[s+i]+=(dn()-.5)*Math.exp(-i/sr*90)*.2}
  $('st').textContent='Listening…';analyze(b).then(n=>play(b,n))};
 renderer.domElement.addEventListener('click',()=>{if(!started)return;paused=!paused;paused?AC.suspend():AC.resume()});
 $('gear').onclick=()=>{if(started)AC.suspend();$('resume').style.display=started?'block':'none';$('ui').classList.remove('hide')};
@@ -327,10 +394,12 @@ async function renderVideo(){
  try{vOK=(await VideoEncoder.isConfigSupported(cfg)).supported}catch(e){}
  if(!vOK)return fail('This device cannot encode that resolution. Try 1080x1920 or 1920x1080.');
  try{aOK=!!(window.AudioEncoder&&window.AudioData&&(await AudioEncoder.isConfigSupported(acfg)).supported)}catch(e){}
+ const est=Math.round(cfg.bitrate/8*(test?10:dur+4.2)/1e6); // the muxer holds the whole file in RAM
+ if(est>600&&!confirm('This render will need roughly '+est+' MB of memory and may crash the tab. Continue?'))return fail('Render cancelled. Try a lower resolution or the 10 second test.');
  rendering=true;started=false;if(src){src.onended=null;try{src.stop()}catch(e){}}
  $('ui').classList.add('hide');tt.style.display='block';
  try{
-  renderer.setPixelRatio(1);renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();calcCam();setShadow(4096);
+  renderer.setPixelRatio(1);renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();calcCam();setQ();
   resetRun();build(lastN);
   let err=null;const mo={target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},fastStart:'in-memory'};
   if(aOK)mo.audio={codec:'aac',numberOfChannels:2,sampleRate:sr};
@@ -338,7 +407,7 @@ async function renderVideo(){
   const total=test?10*fps:Math.ceil((dur+4.2)*fps);
   for(let f=0;f<total;f++){
    if(err)throw err;
-   frame(-1.6+f/fps,1/fps,false);renderer.render(scene,cam);
+   frame(-1.6+f/fps,1/fps,false);draw(-1.6+f/fps);
    const vf=new VideoFrame(renderer.domElement,{timestamp:Math.round(f*1e6/fps)});ve.encode(vf,{keyFrame:f%120==0});vf.close();
    while(ve.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
    if(f%10==0){tt.textContent='Rendering '+Math.round(f/total*100)+'%';await new Promise(r=>setTimeout(r))}
@@ -346,7 +415,7 @@ async function renderVideo(){
   await ve.flush();if(err)throw err;tt.textContent='Preparing audio…';
   const n=test?Math.min(lastB.length,Math.floor(8.4*sr)):lastB.length,L=new Float32Array(n),Rr=new Float32Array(n);
   L.set(lastB.getChannelData(0).subarray(0,n));Rr.set((lastB.numberOfChannels>1?lastB.getChannelData(1):lastB.getChannelData(0)).subarray(0,n));
-  if($('clk').checked)for(const e of ev){if(e.hide)continue;const s0=Math.round(e.t*sr),f0=[170,640,1900,900][e.type],am=.05+e.a*.12;for(let i=0;i<sr*.14&&s0+i<n;i++){const v=Math.sin(6.283*f0*i/sr)*am*Math.exp(-i/sr*35);L[s0+i]+=v;Rr[s0+i]+=v}}
+  if($('clk').checked)for(const e of ev){if(e.hide)continue;const s0=Math.round(e.t*sr),f0=[170,640,1900,900][e.type],am=.05+e.a*.12;for(let i=0;i<sr*.14&&s0+i<n;i++){const v=Math.sin(6.283*f0*i/sr)*am*Math.pow(.0001/am,i/(sr*.14));L[s0+i]+=v;Rr[s0+i]+=v}}
   if(aOK){
    const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});ae.configure(acfg);
    for(let o=0;o<n;o+=4096){const m=Math.min(4096,n-o),d=new Float32Array(m*2);d.set(L.subarray(o,o+m));d.set(Rr.subarray(o,o+m),m);
@@ -360,8 +429,10 @@ async function renderVideo(){
 }
 $('rend').onclick=()=>{if(lastN)renderVideo();else{pendingRender=true;$('st').textContent='Pick a song (or the demo) and it renders straight away.';$('file').click()}};
 
-let last=performance.now();
-(function tick(now){requestAnimationFrame(tick);if(rendering)return;const dt=Math.min(.05,(now-last)/1000);last=now;
- if(started&&ev.length)frame(AC.currentTime-T0,dt,true);else view();
- renderer.render(scene,cam)})(last);
+let last=performance.now(),slow=0;
+(function tick(now){requestAnimationFrame(tick);if(rendering)return;const raw=now-last,dt=Math.min(.05,raw/1000);last=now;
+ /* adaptive resolution: if frames keep taking over 24 ms (below about 40 fps) while playing, step the pixel ratio down; never back up, so it cannot flap */
+ if(started&&!paused&&raw>24&&raw<200){if(++slow>40&&prC>1){prC=Math.max(1,prC-.25);renderer.setPixelRatio(prC);renderer.setSize(innerWidth,innerHeight);slow=0}}else if(raw<=24)slow=Math.max(0,slow-1);
+ const T=started&&ev.length?AC.currentTime-T0:0;if(started&&ev.length)frame(T,dt,true);else view();
+ draw(T)})(last);
 </script></body></html>

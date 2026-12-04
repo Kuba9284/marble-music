@@ -18,7 +18,7 @@ Instructions for AI coding agents (and humans in a hurry) working on Marble ASMR
 4. **Do not break determinism.** `build()` must produce the same plan for the same onsets, `xb` and settings. Use the seeded PRNG `mul(seed)`; never call `Math.random()` inside planning or in anything `frame()` depends on. (`Math.random()` is acceptable only for the click pitch jitter and the demo noise.)
 5. **`frame(T, dt, live)` must stay a pure function of `T` (plus smoothing state advanced by `dt`).** No `performance.now()`, no wall-clock reads, no reading `AudioContext` inside it. The caller supplies `T`. Rendering at fixed `dt = 1/60` must give the same picture every time.
 6. **Colours go through `C(hex)`** (sRGB to linear). Forgetting this makes everything washed out.
-7. **The wall stays flat.** No texture, no bump map, no lit material on the wall. The wall is `MeshBasicMaterial` plus a `ShadowMaterial` overlay. The maintainer asked for this three times; do not reintroduce grain, plaster, noise, gradients or vignette-like lighting on the wall mesh.
+7. **The wall stays flat.** No texture, no bump map, no lit material on the wall. The wall is `MeshBasicMaterial` plus a `ShadowMaterial` overlay. The marble's contact ring and caustic are two small separate sprites in front of the wall (`msh`, `cau`); they do not touch the wall mesh. Set `CAUSTIC=false` to remove them. The maintainer asked for this three times; do not reintroduce grain, plaster, noise, gradients or vignette-like lighting on the wall mesh.
 8. **The marble only lands on the top face of a piece** (normal `ny >= 0.35` and arrival from above). Never allow underside or back hits.
 9. **Do not add downloads that happen automatically after a long async task.** Browsers (especially iOS Safari) block them. Use the result dialog with button-driven save/share (`showOut`).
 10. **Do not claim something works in a browser unless you ran it in one.** Headless Node checks cover detection and planning only; say so in your summary.
@@ -27,6 +27,7 @@ Instructions for AI coding agents (and humans in a hurry) working on Marble ASMR
 
 ```
 index.html         the whole app
+tests/harness.js   headless planner and detector checks (Node, no dependencies)
 README.md          user-facing overview and deployment
 ARCHITECTURE.md    deep dive (pipeline, data structures, physics, render mode, tests)
 AGENTS.md          this file
@@ -44,7 +45,7 @@ python3 -m http.server 8000
 # syntax-check the script block
 node -e "const s=require('fs').readFileSync('index.html','utf8');const m=s.match(/<script>([\s\S]*)<\/script>/);new Function(m[1]);console.log('ok')"
 
-# headless planner/detector tests (create tests/harness.js from ARCHITECTURE.md section 14)
+# headless planner/detector tests (demo melody x3 seeds, six random stress seeds; exits 1 on failure)
 node tests/harness.js
 ```
 
