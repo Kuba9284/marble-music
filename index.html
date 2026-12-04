@@ -3,44 +3,81 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Marble ASMR</title>
 <style>
-:root{--card:rgba(18,18,22,.72);--fg:#f4f4f6;--mut:#b9bac2;--acc:#fff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--card:rgba(18,18,22,.72)}}
-html,body{height:100%;margin:0;background:#3c6b5a;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
-canvas{display:block;width:100%;height:100%;object-fit:contain}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);padding:9px 16px;border-radius:20px;background:var(--card);font-size:13px;display:none;z-index:6}
+:root{--fg:#fff;--mut:rgba(235,235,245,.6);--sep:rgba(255,255,255,.12);color-scheme:dark;box-sizing:border-box}
+*{-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#3c6b5a;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:var(--fg);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;display:block;width:100%;height:100%}
+p{margin:0;font-size:15px;line-height:1.35;color:var(--mut)}
+h1{margin:0 0 3px;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;text-shadow:0 0 22px rgba(166,75,255,.55)}
+/* glass surfaces: a blurred, lightly tinted sheet with a bright top edge and a coloured glow, like a native iOS sheet */
+.sheet,.card{background:linear-gradient(180deg,rgba(46,46,60,.8),rgba(22,22,30,.88));-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);border:1px solid rgba(255,255,255,.14);box-shadow:0 -18px 60px rgba(0,0,0,.45),0 0 44px rgba(166,75,255,.2),inset 0 1px 0 rgba(255,255,255,.2)}
+#ui{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(8,8,14,.35);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);transition:opacity .45s,visibility .45s}
+#ui.hide{opacity:0;pointer-events:none;visibility:hidden}
+.sheet{width:min(100%,460px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px);overflow-y:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:9px 16px calc(env(safe-area-inset-bottom,0px) + 22px);border-radius:32px 32px 0 0;border-bottom:0}
+@media (min-width:560px){#ui{align-items:center}.sheet{border-radius:32px;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:24px}}
+.grab{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);margin:0 auto 14px}
+.hero{display:flex;align-items:center;gap:14px;margin:2px 2px 12px}
+.orb{position:relative;overflow:hidden;width:56px;height:56px;border-radius:50%;flex:none;box-shadow:0 0 22px rgba(37,244,255,.6),0 0 50px rgba(255,43,214,.35),inset 0 0 12px rgba(255,255,255,.4)}
+.orb::before{content:"";position:absolute;inset:-30%;background:conic-gradient(#25f4ff,#a64bff,#ff2bd6,#ffe21a,#7dff3a,#25f4ff);animation:spin 8s linear infinite}
+.orb::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95) 0 7%,rgba(255,255,255,.28) 8% 22%,transparent 24%),radial-gradient(circle,transparent 52%,rgba(0,0,20,.32))}
+@keyframes spin{to{transform:rotate(1turn)}}
+/* buttons: the primary one is a glowing gradient pill that slowly breathes; the others are glass with a faint cyan halo that brightens on press */
+.btn{display:block;width:100%;box-sizing:border-box;padding:15px;margin-top:10px;border-radius:15px;border:0;background:rgba(255,255,255,.12);color:var(--fg);font:inherit;font-size:17px;font-weight:600;cursor:pointer;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.24),0 0 14px rgba(37,244,255,.2);transition:transform .12s,box-shadow .25s,background .25s}
+.btn:active{transform:scale(.975);background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.45),0 0 26px rgba(37,244,255,.65)}
+.btn.main{background:linear-gradient(135deg,#1fb8ff 0%,#7a5cff 52%,#ff2bd6 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 22px rgba(122,92,255,.65),0 8px 32px rgba(37,244,255,.3);animation:pulse 3.2s ease-in-out infinite}
+.btn.main:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 38px rgba(255,43,214,.9),0 8px 50px rgba(37,244,255,.6)}
+@keyframes pulse{50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 36px rgba(255,43,214,.75),0 8px 46px rgba(37,244,255,.45)}}
+.hd{margin:20px 16px 7px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.grp{background:rgba(255,255,255,.08);border-radius:16px;overflow:hidden;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:47px;padding:0 16px;font-size:16.5px;box-sizing:border-box}
+.row+.row{border-top:.5px solid var(--sep)}
+.row.col{flex-direction:column;align-items:stretch;justify-content:center;padding:12px 16px 14px;gap:10px}
+.row select{-webkit-appearance:none;appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 8 14'%3E%3Cpath d='M1 1l6 6-6 6' fill='none' stroke='%23aeaeb8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right center;background-size:8px 14px;border:0;outline:0;margin:0;padding:12px 20px 12px 8px;max-width:64%;color:rgba(235,235,245,.62);font:inherit;text-align:right;text-align-last:right}
+.row select option{color:#111}
+.seg{display:flex;padding:2px;border-radius:10px;background:rgba(118,118,128,.28)}
+.seg button{flex:1;border:0;background:transparent;color:var(--fg);font:inherit;font-size:13.5px;font-weight:500;padding:8px 2px;border-radius:8px;cursor:pointer;transition:background .2s,box-shadow .3s}
+.seg button.on{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.4),0 1px 3px rgba(0,0,0,.35),0 0 16px rgba(37,244,255,.6)}
+.sw{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:51px;height:31px;margin:0;border-radius:16px;background:rgba(120,120,128,.4);cursor:pointer;outline:0;transition:background .25s,box-shadow .3s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .28s cubic-bezier(.3,1.4,.5,1)}
+.sw:checked{background:#30d158;box-shadow:0 0 16px rgba(48,209,88,.7)}
+.sw:checked::after{transform:translateX(20px)}
+.note{margin:9px 16px 0;font-size:13px;line-height:1.4}
+#st{margin-top:14px;font-size:13px;min-height:18px;text-align:center;color:var(--mut)}
+#bar{position:fixed;left:0;bottom:0;height:4px;width:0;border-radius:0 2px 2px 0;background:linear-gradient(90deg,#25f4ff,#a64bff,#ff2bd6);box-shadow:0 0 12px rgba(166,75,255,.9),0 0 26px rgba(37,244,255,.6)}
+#gear{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 12px);width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:rgba(30,30,40,.5);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);color:#fff;cursor:pointer;z-index:5;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3),0 0 18px rgba(37,244,255,.5),0 0 38px rgba(166,75,255,.28);transition:transform .15s}
+#gear:active{transform:scale(.92)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);padding:10px 18px;border-radius:22px;background:rgba(28,28,36,.74);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-size:14px;display:none;z-index:6;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.22),0 0 22px rgba(166,75,255,.4)}
 #toast a{color:#fff}
-#out{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);z-index:8}
-#out video{width:100%;max-height:45vh;border-radius:12px;background:#000}
-#vg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.35))}
-#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;transition:opacity .5s}
-#ui.hide{opacity:0;pointer-events:none}
-.card{background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:28px 26px;max-width:380px;text-align:center}
-h1{margin:0 0 6px;font-size:22px;font-weight:600;letter-spacing:.02em}
-p{margin:0 0 18px;font-size:14px;line-height:1.5;color:var(--mut)}
-.btn{display:block;width:100%;box-sizing:border-box;padding:13px;margin-top:10px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:var(--fg);font-size:15px;cursor:pointer}
-.btn.main{background:#fff;color:#111;border:0;font-weight:600}
-label.chk{display:block;margin-top:14px;font-size:13px;color:var(--mut)}
-#st{margin-top:14px;font-size:13px;min-height:18px;color:var(--mut)}
-#bar{position:fixed;left:0;bottom:0;height:3px;width:0;background:rgba(255,255,255,.7)}
-#gear{position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:var(--card);color:var(--fg);font-size:20px;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:5}
-select{margin-left:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.12);color:var(--fg);border:1px solid rgba(255,255,255,.25);font-size:13px}
-select option{color:#111}
+#out{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);z-index:8}
+.card{border-radius:28px;padding:22px 18px;box-sizing:border-box}
+.card h1{font-size:24px;text-align:center;margin-bottom:12px}
+#out video{width:100%;max-height:45vh;border-radius:14px;background:#000;box-shadow:0 0 28px rgba(37,244,255,.25)}
+@media (prefers-reduced-motion:reduce){.btn.main,.orb::before{animation:none}}
 </style></head><body>
-<div id="vg"></div><div id="bar"></div><div id="toast"></div><button id="gear" aria-label="Settings">&#9881;</button>
-<div id="ui"><div class="card">
-<h1>Marble ASMR</h1>
-<p>Drop in an mp3 or wav. Every beat becomes a drum, bar or cymbal on the wall, and a glass marble falls through them in time with the music.</p>
+<div id="bar"></div><div id="toast"></div><button id="gear" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>
+<div id="ui"><div class="sheet"><div class="grab"></div>
+<div class="hero"><div class="orb"></div><div><h1>Marble ASMR</h1><p>Turn any song into a glowing marble run.</p></div></div>
+<button class="btn main" id="resume" style="display:none">Resume</button>
 <button class="btn main" id="pick">Choose audio file</button>
 <button class="btn" id="demo">Try a demo melody</button>
 <input type="file" id="file" accept="audio/*,.mp3,.wav" hidden>
-<label class="chk">Marble speed<select id="spd"><option value="1">Normal</option><option value="2">Fast (2x)</option><option value="3" selected>Very fast (3x)</option><option value="4">Extreme (4x)</option></select></label>
-<label class="chk">Instruments<select id="inst"><option value="all">All (mixed)</option><option value="0">Drums only</option><option value="1">Wooden bars only</option><option value="2">Cymbals only</option></select></label>
-<label class="chk"><input type="checkbox" id="clk" checked> Soft marble clicks</label>
-<label class="chk">Graphics<select id="q"><option value="u">Ultra</option><option value="b">Balanced</option></select></label>
-<div class="chk" style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.15)">Render mode saves a 60 fps MP4 frame by frame, so even slow devices can make it.<br><select id="res" style="margin:8px 0 0"><option value="1080x1920">1080x1920 portrait</option><option value="1920x1080">1920x1080 landscape</option><option value="2160x3840">2160x3840 4K portrait</option><option value="3840x2160">3840x2160 4K landscape</option></select></div>
-<label class="chk"><input type="checkbox" id="test"> Test render: first 10 seconds only</label>
+<div class="hd">Playback</div>
+<div class="grp">
+<div class="row col"><span>Marble speed</span><div class="seg" id="seg"><button data-v="1">Normal</button><button data-v="2">Fast</button><button data-v="3">Very fast</button><button data-v="4">Extreme</button></div>
+<select id="spd" hidden><option value="1">Normal</option><option value="2">Fast (2x)</option><option value="3" selected>Very fast (3x)</option><option value="4">Extreme (4x)</option></select></div>
+<label class="row"><span>Instruments</span><select id="inst"><option value="all">All (mixed)</option><option value="0">Drums only</option><option value="1">Wooden bars only</option><option value="2">Cymbals only</option></select></label>
+<label class="row"><span>Soft marble clicks</span><input type="checkbox" id="clk" class="sw" checked></label>
+</div>
+<div class="hd">Look</div>
+<div class="grp"><label class="row"><span>Graphics</span><select id="q"><option value="u">Ultra</option><option value="b">Balanced</option></select></label></div>
+<div class="hd">Video</div>
+<div class="grp">
+<label class="row"><span>Resolution</span><select id="res"><option value="1080x1920">1080x1920 portrait</option><option value="1920x1080">1920x1080 landscape</option><option value="2160x3840">2160x3840 4K portrait</option><option value="3840x2160">3840x2160 4K landscape</option></select></label>
+<label class="row"><span>Test render (first 10 s)</span><input type="checkbox" id="test" class="sw"></label>
+</div>
 <button class="btn" id="rend">Render 60 fps video (MP4)</button>
-<button class="btn main" id="resume" style="display:none">Resume</button>
+<p class="note">Render mode saves the MP4 frame by frame, so even slow devices can make it.</p>
 <div id="st">or drag a file anywhere. Tap the screen to pause.</div>
 </div></div>
 <div id="out"><div class="card" style="width:min(92vw,420px)"><h1>Render ready</h1>
@@ -114,11 +151,11 @@ function bounce(vx,vy,th,e,w,kick){let nx=-Math.sin(th),ny=Math.cos(th),vn=vx*nx
  return{vx:ox,vy:oy,nx,ny,w:.5*w-.5*(ox*ny-oy*nx)/R*.8}}
 let rails=[];
 /* motion between two hits: short hop -> rolling on a wire rail -> short fall onto the next piece */
-function motion(e,b,s,Dn,last,dir,ai,rng,dx){
+function motion(e,b,s,Dn,last,dir,ai,rng,dx,fd){
  const sq=[],rl=[];let c=[e.x,e.y,b.vx,b.vy],t0=e.t,rem=Dn,w=b.w,ang=s.ang;
  const F=d=>{sq.push({k:0,t0,t1:t0+d,x:c[0],y:c[1],vx:c[2],vy:c[3],a0:ang,w});c=fl(c[0],c[1],c[2],c[3],d);ang+=w*d;t0+=d;rem-=d};
  for(let first=1,d=dir;;first=0){
-  F(first?(Dn<.8?.08:.14)+(dx||0):.45);
+  F(first?Math.min((Dn<.8?.08:.14)+(dx||0),Dn*.45,.3):fd); // free-fall pieces stay short: the rails carry the rest of the gap
   if(!first)d=c[0]>0?-1:1;
   const al=first?ALP[ai]:ALP[rng()*4|0],cs=Math.cos(al),sn=Math.sin(al),tx=d*cs,ty=-sn,v0=Math.min(6/cs,Math.max(.8,c[2]*tx+c[3]*ty)),a=.714*G*sn,
    room=Math.min(9,Math.max(.5,((d>0?xb-c[0]:c[0]+xb)-1.6)/cs)), // 9 = longest rail; steep rails at high speed would otherwise be taller than the screen
@@ -126,15 +163,15 @@ function motion(e,b,s,Dn,last,dir,ai,rng,dx){
    dr0=Math.max(.1,Math.min(rem-.12,1,dm));
   /* shorten the rail until the marble's predicted landing x (rail end plus the flight that follows at its exit speed) stays inside the corridor.
      Without this, steep fast rails launch the marble far off the sides of the screen. */
-  let dr=dr0,L=0;for(let k=0;k<9;k++){L=v0*dr+.5*a*dr*dr;const ve0=v0+a*dr,rm=rem-dr,ex=c[0]+tx*L+ve0*tx*(rm>.9?.45:rm);if(Math.abs(ex)<=xb+.3||dr<=.12)break;dr=Math.max(.1,dr*.8)}
+  let dr=dr0,L=0;for(let k=0;k<9;k++){L=v0*dr+.5*a*dr*dr;const ve0=v0+a*dr,rm=rem-dr,ex=c[0]+tx*L+ve0*tx*(rm>.45?fd:rm);if(Math.abs(ex)<=xb+.3||dr<=.12)break;dr=Math.max(.1,dr*.8)}
   rl.push({cx:c[0]+tx*(L-.18)/2-sn*d*.37,cy:c[1]+ty*(L-.18)/2-cs*.37,th:Math.atan2(ty*d,tx*d),w:L+.42,t:.1});
   sq.push({k:1,t0,t1:t0+dr,x:c[0],y:c[1],tx,ty,v0,a,a0:ang,sg:d});
   const ve=v0+a*dr;ang-=d*L/R;c=[c[0]+tx*L,c[1]+ty*L,ve*tx+.9*sn*d,ve*ty+.9*cs];w=-d*ve/R;t0+=dr;rem-=dr;
-  if(rem<=.9)break}
+  if(rem<=.45)break}
  F(last?1e9:rem);
  return{sq,rl,end:{x:c[0],y:c[1],vx:c[2],vy:c[3],w,ang}}}
 function build(on){
- G=G0*SPD;
+ G=G0*(1+.35*(SPD-1)); // gravity grows slower than the drops (3x gives 1.7x): fast, but it picks up speed gently instead of streaking
  const rng=mul(7),ft=$('inst').value,pl=[],kept=[];segs=[];rails=[];
  for(const o of on){const l=kept[kept.length-1];if(l&&o.t-l.t<.36){if(o.a>l.a)kept[kept.length-1]=o}else kept.push(o)}
  ev=[{t:-1.6,type:3,a:0,hide:1}].concat(kept.map(o=>({...o})));
@@ -143,7 +180,7 @@ function build(on){
  ev.forEach((e,i)=>{
   const last=i==ev.length-1,Dn=last?3:ev[i+1].t-e.t,T=PADH[e.type]/2+R,near=pl.slice(-80);
   e.x=s.x;e.y=s.y;
-  const rail=Dn>=.8||(Dn>=.62&&rng()<.35); // a few medium gaps also get a rail so the layout is not one repeating staircase
+  const rt=SPD>=2?.5:.8,rail=Dn>=rt||(Dn>=rt-.08&&rng()<.4); // from 2x up every gap over half a second is bridged by a rail, so no free fall lasts longer than about 0.5 s (at 1x the drops are small and rails would crowd)
   if(i>0&&!last&&!rail){ // short gap: sideways speed varies per hop; every drop depth that is clear is a candidate and one is picked at random
    const vxm=4+rng()*2.4,flip=Math.abs(e.x+dir*vxm*Dn)>xb;if(flip)dir=-dir;
    const vx=dir*vxm,vi=.85*Math.max(0,-s.vy),ok=[];let H=null,hb=1e9;
@@ -176,7 +213,7 @@ function build(on){
     if(sc<best){best=sc;b=bb;th=t;p=pp}}
    let m,mb=1e9;const nl=p?near.concat(p):near,a0=rng()*4|0;
    /* cost = collision samples + too little drop + landing outside the corridor. A marble off screen is far worse than a brief clip, so that term outweighs any plausible collision count. */
-   search:for(const dx of[0,.12,.25,.4,.07,.18,.32])for(let j=0;j<4;j++){const ai=(a0+j)%4,mm=motion(e,b,s,Dn,last,dr,ai,rng,dx),bad=pathBad(mm,nl,near)+(last||e.y-mm.end.y>=.55?0:3)+(last||Math.abs(mm.end.x)<=xb+.3?0:200);if(bad<mb){mb=bad;m=mm}if(!bad)break search}
+   search:for(const fd of[.18,.1,.28])for(const dx of[0,.12,.25,.4,.07,.18,.32])for(let j=0;j<4;j++){const ai=(a0+j)%4,mm=motion(e,b,s,Dn,last,dr,ai,rng,dx,fd),bad=pathBad(mm,nl,near)+(last||e.y-mm.end.y>=.55?0:3)+(last||Math.abs(mm.end.x)<=xb+.3?0:200);if(bad<mb){mb=bad;m=mm}if(!bad)break search}
    return{b,th,p,m,cost:mb}};
   let r=plan(dir);
   if(!last&&r.cost>0){const r2=plan(-dir);if(r2.cost<r.cost)r=r2} // best plan still collides or leaves the corridor: also try the other side, keep the cheaper
@@ -261,6 +298,17 @@ const core=new TH.Mesh(new TH.SphereGeometry(R*.74,COARSE?32:48,COARSE?24:32),ne
 marble.add(core,back,glass,shine);
 for(let i=0;i<7;i++){const b=new TH.Mesh(new TH.SphereGeometry(.015+rr()*.025,12,8),new TH.MeshStandardMaterial({color:0xffffff,roughness:.1,metalness:.3})),a=rr()*6.28,c=rr()*2-1,r=R*.55*Math.sqrt(rr()),q=Math.sqrt(1-c*c);b.position.set(r*q*Math.cos(a),r*c,r*q*Math.sin(a));marble.add(b)}
 scene.add(marble);
+/* glow rig. Everything below is a pure function of song time (the trail is read back from the planned path, not stored), so renders match the live view.
+   halo + point light: the marble lights its surroundings in its own shifting colour and flares on every hit.
+   trail: pooled additive sprites placed along the marble's recent path, hue-shifted and shrinking. */
+const ringT=rad([[0,'rgba(255,255,255,0)'],[.74,'rgba(255,255,255,0)'],[.88,'rgba(255,255,255,.95)'],[1,'rgba(255,255,255,0)']]);
+const addM=(t,o)=>new TH.SpriteMaterial(Object.assign({map:t,blending:TH.AdditiveBlending,transparent:true,depthWrite:false},o));
+const halo=new TH.Sprite(addM(glowT,{opacity:.5}));halo.scale.set(R*7.5,R*7.5,1);halo.renderOrder=4;scene.add(halo);
+const TRN=22,trail=[];for(let k=0;k<TRN;k++){const t=new TH.Sprite(addM(glowT,{opacity:0}));t.renderOrder=1;scene.add(t);trail.push(t)}
+const mlight=new TH.PointLight(0xffffff,0,12,1.5);scene.add(mlight);
+/* marble centre at any song time, from the same closed-form segments frame() uses (segs is sorted by t0) */
+function mpos(t){let lo=0,hi=segs.length-1;while(lo<hi){const m=lo+hi+1>>1;if(segs[m].t0<=t)lo=m;else hi=m-1}
+ const g=segs[lo],tau=Math.max(0,t-g.t0);if(g.k==0)return[g.x+g.vx*tau,g.y+g.vy*tau-.5*G*tau*tau];const sl=g.v0*tau+.5*g.a*tau*tau;return[g.x+g.tx*sl,g.y+g.ty*sl]}
 /* Glass does not throw a solid shadow. It throws a dark ring (light bent away at the rim) with a bright, tinted focus in the middle (the caustic).
    Both are small separate sprites in front of the wall, placed where the sun ray through the marble meets the wall, so the wall mesh itself stays flat.
    Set CAUSTIC=false to remove them. The marble itself does not cast into the shadow maps. */
@@ -279,7 +327,8 @@ const barGeo=new TH.ExtrudeGeometry(bs,{depth:bt,bevelEnabled:true,bevelThicknes
 const geo=[new TH.CylinderGeometry(.95,.95,PADH[0],COARSE?36:48),barGeo,new TH.CylinderGeometry(1.15,1.15,PADH[2],COARSE?48:64),new TH.BoxGeometry(1.5,PADH[3],1.1)];
 const rodG=new TH.CylinderGeometry(.07,.07,ZM,10).rotateX(Math.PI/2).translate(0,0,ZM/2),pegG=new TH.SphereGeometry(.17,16,12),blk=new TH.MeshStandardMaterial({map:darkT,bumpMap:darkT,bumpScale:.5,roughnessMap:darkR,color:0x9a9ca6,roughness:1,metalness:.8});
 const hoopR=new TH.TorusGeometry(.95,.04,10,48).rotateX(Math.PI/2),bellG=new TH.SphereGeometry(.3,32,12,0,Math.PI*2,0,Math.PI/2),barG=new TH.CylinderGeometry(.05,.05,1,10).rotateZ(Math.PI/2),hoopG=new TH.TorusGeometry(.22,.03,8,24,Math.PI).rotateY(Math.PI/2).rotateX(Math.PI),crossG=new TH.CylinderGeometry(.045,.045,.5,8).rotateX(Math.PI/2);
-const M=o=>new(P()?TH.MeshPhysicalMaterial:TH.MeshStandardMaterial)(Object.assign({envMapIntensity:1},o)),pads=new Map(),
+const neon=new TH.MeshStandardMaterial({color:0x14161c,metalness:.6,roughness:.35,emissive:0x40c0ff,emissiveIntensity:1}),neonDot=new TH.MeshStandardMaterial({color:0x14161c,metalness:.6,roughness:.35,emissive:0xffffff,emissiveIntensity:1.6}), // rails glow in a colour that follows the song
+M=o=>new(P()?TH.MeshPhysicalMaterial:TH.MeshStandardMaterial)(Object.assign({envMapIntensity:1},o)),pads=new Map(),
  glowM=e=>new TH.SpriteMaterial({map:glowT,color:e.col,blending:TH.AdditiveBlending,transparent:true,depthWrite:false,opacity:0});
 function mats(e){const em={emissive:e.col,emissiveIntensity:0},cc=(a,b)=>P()?{clearcoat:a,clearcoatRoughness:b}:{};
  if(e.type==0){const h=M({map:headT,bumpMap:headT,bumpScale:.5,roughnessMap:headR,roughness:1,...cc(.25,.3),...em});return{a:[M({map:metalT,bumpMap:metalT,bumpScale:.12,roughnessMap:metalR,roughness:1,metalness:.95}),h,M({color:0x222226,metalness:.9,roughness:.4})],gl:[h]}}
@@ -288,17 +337,19 @@ function mats(e){const em={emissive:e.col,emissiveIntensity:0},cc=(a,b)=>P()?{cl
  return{a:blk,gl:[]}}
 function mkE(e){const T=PADH[e.type]/2+R,g=new TH.Group(),{a,gl}=mats(e),x=[]; // x: extra disposables
  const p=new TH.Mesh(geo[e.type],a);p.rotation.z=e.th;p.position.z=ZM;p.scale.set(.62,1,.62);p.castShadow=true;
- const rod=new TH.Mesh(rodG,blk),peg=new TH.Mesh(pegG,blk);rod.castShadow=peg.castShadow=true;
+ const pm=new TH.MeshStandardMaterial({color:0x14161c,metalness:.5,roughness:.3,emissive:e.col,emissiveIntensity:1.4});x.push(pm);
+ const rod=new TH.Mesh(rodG,blk),peg=new TH.Mesh(pegG,pm);rod.castShadow=peg.castShadow=true;
  if(e.type==0){const hm=M({color:0xbfc2c8,metalness:1,roughness:.2});x.push(hm);for(const q of[-1,1]){const r=new TH.Mesh(hoopR,hm);r.position.y=q*PADH[0]/2;r.castShadow=true;p.add(r)}}
  if(e.type==2){const bm=M({color:0x8a6a2c,metalness:1,roughness:.25}),bl=new TH.Mesh(bellG,bm);x.push(bm);bl.position.y=PADH[2]/2;bl.castShadow=true;p.add(bl)}
  /* cheap bloom: a tinted additive glow that fades with the hit flash */
- const sp=new TH.Sprite(glowM(e));sp.scale.set(4.2,4.2,1);sp.position.set(0,0,ZM+.4);sp.visible=false;x.push(sp.material);
- g.add(p,rod,peg,sp);g.position.set(e.x-e.nx*T,e.y-e.ny*T,0);scene.add(g);return{g,gl,p,a,sp,x}}
+ const sp=new TH.Sprite(glowM(e));sp.scale.set(5.2,5.2,1);sp.position.set(0,0,ZM+.4);sp.visible=false;x.push(sp.material);
+ const rp=new TH.Sprite(addM(ringT,{color:e.col,opacity:0}));rp.position.set(0,0,ZM+.45);rp.visible=false;x.push(rp.material); // expanding ring on each hit
+ g.add(p,rod,peg,sp,rp);g.position.set(e.x-e.nx*T,e.y-e.ny*T,0);scene.add(g);return{g,gl,p,a,sp,rp,x,pm}}
 const mk=i=>{if(!ev[i].hide)pads.set(i,mkE(ev[i]))},drop=o=>{scene.remove(o.g);[].concat(o.a).forEach(m=>m!==blk&&m.dispose());o.x.forEach(m=>m.dispose())};
 function mkRail(r){const g=new TH.Group(),Lr=r.w;g.position.set(r.cx,r.cy,0);g.rotation.z=r.th;
- for(const z of[-.22,.22]){const m=new TH.Mesh(barG,blk);m.scale.x=Lr;m.position.z=ZM+z;m.castShadow=true;g.add(m)}
+ for(const z of[-.22,.22]){const m=new TH.Mesh(barG,neon);m.scale.x=Lr;m.position.z=ZM+z;m.castShadow=true;g.add(m)}
  for(let u=-Lr/2+.5;u<=Lr/2-.4;u+=.9){const h=new TH.Mesh(hoopG,blk);h.position.set(u,0,ZM);h.castShadow=true;g.add(h)}
- for(const u of[-Lr/2+.45,Lr/2-.45]){const st=new TH.Mesh(rodG,blk),pg=new TH.Mesh(pegG,blk),cr=new TH.Mesh(crossG,blk);st.position.x=pg.position.x=cr.position.x=u;cr.position.z=ZM;st.castShadow=pg.castShadow=cr.castShadow=true;g.add(st,pg,cr)}
+ for(const u of[-Lr/2+.45,Lr/2-.45]){const st=new TH.Mesh(rodG,blk),pg=new TH.Mesh(pegG,neonDot),cr=new TH.Mesh(crossG,blk);st.position.x=pg.position.x=cr.position.x=u;cr.position.z=ZM;st.castShadow=pg.castShadow=cr.castShadow=true;g.add(st,pg,cr)}
  scene.add(g);return g}
 function cull(y){let hi=idx,lo=idx;while(ev[hi+1]&&ev[hi+1].y>y-34)hi++;while(lo>1&&ev[lo-1].y<y+34)lo--;
  for(const[i,o]of pads)if(i<lo||i>hi){drop(o);pads.delete(i)}
@@ -338,12 +389,19 @@ function frame(T,dt,live){
  else{const sl=g.v0*tau+.5*g.a*tau*tau;x=g.x+g.tx*sl;y=g.y+g.ty*sl;ang=g.a0-g.sg*sl/R}
  marble.position.set(x,y,ZM);marble.rotation.z=ang;
  PH.value=Math.max(0,T)*.04;msh.position.set(x+SO[0],y+SO[1],.012);cau.position.set(x+SO[0],y+SO[1],.016);cau.material.color.setHSL(PH.value%1,.75,.6);
+ {const hue=PH.value%1;neon.emissive.setHSL((hue+.5)%1,.9,.5);neon.emissiveIntensity=.8+(idx>0&&ev[idx].hit!=null?Math.exp(-Math.max(0,T-ev[idx].hit)*6)*1.6:0);neonDot.emissive.setHSL((hue+.5)%1,.7,.75);
+  const pul=idx>0&&ev[idx].hit!=null?Math.exp(-Math.max(0,T-ev[idx].hit)*7):0;
+  halo.position.set(x,y,ZM);halo.material.color.setHSL(hue,.8,.6);halo.material.opacity=.36+.5*pul;
+  mlight.position.set(x,y,ZM+1.6);mlight.color.setHSL(hue,.7,.62);mlight.intensity=2.4+10*pul;
+  for(let k=0;k<TRN;k++){const p=mpos(T-(k+1)*.02),s=trail[k],f=1-k/TRN;s.position.set(p[0],p[1],ZM-.05);s.scale.setScalar(R*(1+3.6*f));s.material.color.setHSL((hue+k*.018)%1,.85,.58);s.material.opacity=.55*f*f}}
  const off=y-2-cy;{const ex=off-Math.max(-2.2,Math.min(2.2,off));cy+=ex*(1-Math.exp(-(2.2+Math.abs(ex)*1.5)*dt))}
  cull(y);$('bar').style.width=Math.max(0,Math.min(100,T/dur*100))+'%';
  const wt=WALLS[Math.floor(Math.max(0,T)/9)%WALLS.length];wallCol.lerp(wt,1-Math.exp(-1.4*dt));
  hemi.groundColor.copy(wallCol).multiplyScalar(1.3); // colour bleeding: the lit wall bounces its own colour onto the undersides of the pieces
- for(const[i,o]of pads){const q=ev[i];q.fl=Math.max(0,q.fl-dt*3.2);o.gl.forEach(m=>m.emissiveIntensity=q.fl*q.fl*2.6);o.sp.visible=q.fl>.01;o.sp.material.opacity=q.fl*q.fl*.85;
-  const u=q.hit==null?9:T-q.hit,d=u<.5?-.2*Math.sin(Math.PI*u/.5)*(1-.3*u/.5):0; // pad dips smoothly, then springs back
+ for(const[i,o]of pads){const q=ev[i];q.fl=Math.max(0,q.fl-dt*3.2);const nr=Math.max(0,1-Math.hypot(o.g.position.x-x,o.g.position.y-y)/4.5); // pieces warm up as the marble approaches
+  o.gl.forEach(m=>m.emissiveIntensity=q.fl*q.fl*2.6+.16+nr*nr*.8);o.pm.emissiveIntensity=1.2+q.fl*3+nr*1.2;o.sp.visible=q.fl>.01;o.sp.material.opacity=q.fl*q.fl*.9;
+  const u=q.hit==null?9:T-q.hit;o.rp.visible=u>=0&&u<.7;if(o.rp.visible){o.rp.scale.setScalar(1.3+u*10);o.rp.material.opacity=.95*(1-u/.7)**2}
+  const d=u<.5?-.2*Math.sin(Math.PI*u/.5)*(1-.3*u/.5):0; // pad dips smoothly, then springs back
   o.p.position.set(q.nx*d,q.ny*d,ZM)}
  view()}
 /* compile every shader once at start-up. On iOS a first-time compile in the middle of a song is a visible hitch. */
@@ -380,6 +438,8 @@ renderer.domElement.addEventListener('click',()=>{if(!started)return;paused=!pau
 $('gear').onclick=()=>{if(started)AC.suspend();$('resume').style.display=started?'block':'none';$('ui').classList.remove('hide')};
 $('resume').onclick=()=>{$('ui').classList.add('hide');if(!paused)AC.resume()};
 $('inst').onchange=$('spd').onchange=()=>{if(lastN){$('ui').classList.add('hide');play(lastB,lastN)}};
+/* iOS-style segmented control for the speed; the hidden select stays the source of truth */
+{const sel=$('spd'),sb=[...document.querySelectorAll('#seg button')],sync=()=>sb.forEach(b=>b.classList.toggle('on',b.dataset.v==sel.value));sb.forEach(b=>b.onclick=()=>{sel.value=b.dataset.v;sync();sel.onchange()});sync()}
 
 /* ---------- render mode: deterministic 60 fps frames -> H.264/AAC MP4 ---------- */
 const loadScript=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});

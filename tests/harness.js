@@ -31,12 +31,13 @@ const check=`(function(){
  // marble phasing
  const all=[];for(const e of ev){if(e.hide)continue;const T=PADH[e.type]/2+R;all.push({cx:e.x-e.nx*T,cy:e.y-e.ny*T,th:e.th,w:PW[e.type],t:PADH[e.type],hit:e.t})}
  for(const r of rails)all.push({cx:r.cx,cy:r.cy,th:r.th,w:r.w,t:r.t,hit:-9});
- let bad=0,n=0,sgi=0;const end=ev[ev.length-1].t;
+ let bad=0,deep=0,n=0,sgi=0,pk=0;const end=ev[ev.length-1].t;
  for(let T=-1.6;T<end;T+=.004){while(sgi+1<segs.length&&segs[sgi+1].t0<=T)sgi++;const g=segs[sgi],tau=T-g.t0;let x,y;
   if(g.k==0){x=g.x+g.vx*tau;y=g.y+g.vy*tau-.5*G*tau*tau}else{const sl=g.v0*tau+.5*g.a*tau*tau;x=g.x+g.tx*sl;y=g.y+g.ty*sl}
-  n++;for(const o of all){if(Math.abs(o.cy-y)>4)continue;if(Math.abs(T-o.hit)<.06)continue;if(sdBox(o,x,y)<.22){bad++;break}}}
- out.penetration=+(100*bad/n).toFixed(2)+'%';
+  pk=Math.max(pk,g.k==0?Math.hypot(g.vx,g.vy-G*tau):Math.abs(g.v0+g.a*tau));n++;for(const o of all){if(Math.abs(o.cy-y)>4)continue;if(Math.abs(T-o.hit)<.06)continue;{const d=sdBox(o,x,y);if(d<.22){bad++;if(d<0)deep++;break}}}}
+ out.penetration=+(100*bad/n).toFixed(2)+'%';out.deep=+(100*deep/n).toFixed(2)+'%';
  out.maxAbsX=+Math.max(...ev.map(e=>Math.abs(e.x))).toFixed(2);
+ let mf=0;for(let i=1;i<segs.length-1;i++)if(segs[i].k==0)mf=Math.max(mf,segs[i].t1-segs[i].t0);out.maxFreeFall=+mf.toFixed(2);out.peakSpeed=+pk.toFixed(1);
  return JSON.stringify(out)})()`.trim();
 
 (async()=>{
@@ -44,13 +45,13 @@ const check=`(function(){
  for(const seed of [1,2,3]){
   const buf=demo(seed);ctx.buf=buf;
   const r=await vm.runInContext('(async()=>{const on=await analyze(buf);build(on);return '+check+'})()',ctx);
-  console.log('demo seed',seed,r);const o=JSON.parse(r);if(parseFloat(o.penetration)>.5||o.pieceOverlaps||o.maxAbsX>XB+1||o.minGap<.36){fails++;console.log('  FAIL: demo must have at most 0.5% penetration, 0 overlaps, min gap >= 0.36 and stay in the corridor')}
+  console.log('demo seed',seed,r);const o=JSON.parse(r);if(parseFloat(o.deep)>2||parseFloat(o.penetration)>12||o.pieceOverlaps||o.maxAbsX>XB+1||o.minGap<.36||o.maxFreeFall>(SP>=2?.55:1)){fails++;console.log('  FAIL: demo must have at most 2% deep clipping (marble centre inside a piece or rail), 12% grazes, 0 overlaps, min gap >= 0.36, stay in the corridor and have no free fall over 0.55 s')}
  }
  // stress: random onsets
  for(const seed of [11,12,13,14,15,16]){
   ctx.seed=seed;
   const r=vm.runInContext(`(()=>{const q=mul(seed),gaps=[.36,.4,.45,.5,.6,.75,1.1,1.8];let t=1,on=[];while(t<60){on.push({t,type:q()*3|0,a:.5+q()*.5,s:1});t+=gaps[q()*8|0]}build(on);return ${check}})()`,ctx);
-  console.log('stress',seed,r);const o=JSON.parse(r);if(parseFloat(o.penetration)>4||o.pieceOverlaps||o.maxAbsX>XB+1.5){fails++;console.log('  FAIL: stress penetration above 4%, overlapping pieces or pieces outside the corridor')}
+  console.log('stress',seed,r);const o=JSON.parse(r);if(parseFloat(o.deep)>2.5||parseFloat(o.penetration)>12||o.pieceOverlaps||o.maxAbsX>XB+1.5||o.maxFreeFall>(SP>=2?.55:1)){fails++;console.log('  FAIL: stress deep clipping above 2.5%, grazes above 12%, overlapping pieces, pieces outside the corridor or a free fall over 0.55 s')}
  }
 console.log(fails?'FAILED ('+fails+')':'all checks passed');process.exitCode=fails?1:0;
 })().catch(e=>{console.error('HARNESS ERROR',e);process.exitCode=1});

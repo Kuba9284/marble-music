@@ -99,7 +99,7 @@ World units are arbitrary but consistent. Roughly, one unit is the width of a sm
 - The **wall** is the plane `z = 0`. `x` is horizontal, `y` is up (and the run descends toward negative `y`).
 - The **marble plane** is `z = ZM = 2.2`. Every piece's centre line and the marble live at this depth. Rods and pegs connect pieces back to the wall.
 - `R = 0.42` marble radius.
-- `G0 = 18` base gravity (units / s²), lower than a "real" scale so bounces have visible hang time. The working gravity is `G = G0 * SPD`, where `SPD` is the Marble speed setting (1, 2 or 2.5), set in `build()`.
+- `G0 = 18` base gravity (units / s²), lower than a "real" scale so bounces have visible hang time. The working gravity is `G = G0 * (1 + .35 * (SPD - 1))`, where `SPD` is the Marble speed setting (1, 2 or 2.5), set in `build()`.
 - `PADH = [.55, .18, .1, .14]` thickness of drum, bar, cymbal, hidden start piece.
 - `PW = [1.18, 1.36, 1.43, .93]` widths used by planner collision tests. Geometry is authored larger and scaled by `0.62` in x and z in `mk`.
 - `REST = [.5, .62, .55, .5]` restitution per piece type.
@@ -481,10 +481,17 @@ What changed in the scene section, and why. Everything here is a pure function o
 
 ### 18.1 Marble speed (`SPD`) and steep rails
 
-`build()` sets `G = G0 * SPD` and multiplies every hop drop candidate and the hop's minimum upward speed by `SPD`. Vertical distances scale by `SPD` while every flight keeps its duration, so landings stay exactly on the beats. Options: 1, 2, 3 (default) and 4.
+`build()` sets `G = G0 * (1 + .35 * (SPD - 1))` (gravity grows more slowly than the drops, so the marble picks up speed gently instead of streaking) and multiplies every hop drop candidate and the hop's minimum upward speed by `SPD`. Vertical distances scale by `SPD` while every flight keeps its duration, so landings stay exactly on the beats. Options: 1, 2, 3 (default) and 4.
 
 Rails are steep drops: `ALP = [.8, 1, 1.2, 1.4]` rad (46 to 80 degrees), and rail acceleration follows the scaled gravity. Fast steep rails launch the marble sideways, so `motion()` limits them: the speed the marble carries onto a rail is capped at `6/cos(slope)`, a rail is at most 9 units long, and `dr` is shortened (up to 9 times, by 0.8) until the predicted landing x (rail end plus the flight that follows at the exit speed) is inside the corridor. The search in `plan` adds 200 to the cost of any variant that still ends outside the corridor, and if the best plan has any cost the other direction is tried and the cheaper one kept. `pathBad` also checks the new rails against this motion's flights and the previous three segments, because a steep rail's back overhang can sit in the arc the marble just flew.
 
 Less regular layout: each hop picks its sideways speed in `[4, 6.4]`, every clear drop depth is a candidate and one is chosen at random (seeded `rng`, so the plan stays deterministic), about a third of the medium gaps (0.62 to 0.8 s) get a rail, and the rail search starts at a random slope.
 
 Measured on the 34 s demo (portrait iPhone 13 view, headless Chrome): total fall 129 / 408 / 552 units and peak speed 17 / 78 / 101 units/s at 1x / 3x / 4x, marble always on screen. Planner harness at xb=5: demo penetration 0 to 0.33 percent at 1x to 4x, stress 0.2 to 1.9 percent, no piece beyond x=5.3.
+
+
+### 18.2 Short drops and glow detail
+
+From `SPD >= 2` every gap of at least 0.5 s gets a rail (`rt` in `build()`; at 1x the drops are small and rails would crowd). Free falls between rails are 0.1 to 0.28 s (`fd`, searched with the other rail parameters), so no free fall lasts much more than 0.5 s. The harness reports `maxFreeFall`, `peakSpeed` and `deep` (marble centre inside a piece or rail); grazes (`penetration`, within 0.22 of a piece) are allowed up to 12%.
+
+Glow detail: rails use the shared `neon`/`neonDot` materials, whose emissive hue follows the song and pulses on hits (shared, so never disposed). Each piece has its own emissive peg (`pm`, disposed through `x`), and the piece emissive has a small always-on floor that rises with the marble's proximity and the hit flash.
